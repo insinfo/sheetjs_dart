@@ -41,12 +41,12 @@ jobs:
 
       - name: Baixa o SheetJS original (referência)
         run: |
-          mkdir -p "$RUNNER_TEMP/sheetjs"
-          curl -sSfL "https://cdn.sheetjs.com/xlsx-$SHEETJS_VERSION/xlsx-$SHEETJS_VERSION.tgz" -o "$RUNNER_TEMP/sheetjs/xlsx.tgz"
-          tar -xzf "$RUNNER_TEMP/sheetjs/xlsx.tgz" -C "$RUNNER_TEMP/sheetjs"
-          lib="$RUNNER_TEMP/sheetjs/package/dist/xlsx.full.min.js"
-          echo "$SHEETJS_SHA256  $lib" | sha256sum -c -
-          echo "SHEETJS_LIB=$lib" >> "$GITHUB_ENV"
+          # caminhos relativos: o tar do Git Bash no Windows confunde "D:" com host remoto
+          mkdir -p "$RUNNER_TEMP/sheetjs" && cd "$RUNNER_TEMP/sheetjs"
+          curl -sSfL "https://cdn.sheetjs.com/xlsx-$SHEETJS_VERSION/xlsx-$SHEETJS_VERSION.tgz" -o xlsx.tgz
+          tar -xzf xlsx.tgz
+          echo "$SHEETJS_SHA256  package/dist/xlsx.full.min.js" | sha256sum -c -
+          echo "SHEETJS_LIB=$RUNNER_TEMP/sheetjs/package/dist/xlsx.full.min.js" >> "$GITHUB_ENV"
 
       - run: dart pub get
 
