@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import '../model/address.dart';
 import '../model/cell.dart';
+import '../model/sheet_features.dart';
+import '../model/style.dart';
 import '../model/workbook.dart';
 import '../model/worksheet.dart';
 import '../options.dart';
@@ -15,6 +17,7 @@ import '../utils/utils.dart' show jsNumberToString;
 import '../xml/escape.dart';
 import '../zip/zip.dart';
 import 'props.dart';
+import 'xlsx_styles.dart';
 
 const String _xmlHeader = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const String _nsMain = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -52,6 +55,31 @@ bool _needsSpacePreserve(String s) =>
     s.isNotEmpty &&
     (s.codeUnitAt(0) <= 32 || s.codeUnitAt(s.length - 1) <= 32 || s.contains('\n') || s.contains('  '));
 
+/// Relationships of a part (`_rels/*.rels`), numbered as they are added.
+class _Rels {
+  final StringBuffer _b = StringBuffer();
+  var _n = 0;
+  bool get isEmpty => _n == 0;
+
+  /// Adds a relationship and returns its id.
+  String add(String type, String target, {bool external = false}) {
+    final id = 'rId${++_n}';
+    _b.write('<Relationship Id="$id" Type="$_relBase/$type" Target="${escapeXmlAttr(target)}"'
+        '${external ? ' TargetMode="External"' : ''}/>');
+    return id;
+  }
+
+  String xml() => '$_xmlHeader<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+      '$_b</Relationships>';
+}
+
+class _SheetOut {
+  final String xml;
+  final String? rels, comments, vml, drawing, drawingRels;
+  final List<String> tables;
+  _SheetOut(this.xml, this.rels, this.comments, this.vml, this.drawing, this.drawingRels, this.tables);
+}
+
 class _XlsxWriter {
   final WorkBook wb;
   final WriteOptions opts;
@@ -60,39 +88,16 @@ class _XlsxWriter {
   final List<String> sst = [];
   var sstCount = 0;
 
-  /// Format → numFmtId; ids < 164 belong to the default table.
-  final Map<String, int> numFmtIds = {};
-  final Map<int, String> customFmts = {};
+  final XlsxStyleWriter styles = XlsxStyleWriter();
 
-  /// numFmtId → index of the xf in cellXfs.
-  final Map<int, int> xfByFmt = {0: 0};
-  final List<int> xfFmts = [0];
+  /// Images written to `xl/media`: (path, bytes).
+  final List<(String, Uint8List)> media = [];
+  final Set<String> mediaExt = {};
+  var drawingCount = 0;
+  var tableCount = 0;
+  final Set<String> tableNames = {};
 
-  _XlsxWriter(this.wb, this.opts) {
-    final table = SSF.getTable();
-    for (final e in table.entries) {
-      numFmtIds.putIfAbsent(e.value, () => e.key);
-    }
-  }
-
-  int _xfFor(String? z, CellType t) {
-    var fmt = z;
-    if (fmt == null && t == CellType.d) fmt = SSF.getTable()[14] ?? 'm/d/yy';
-    if (fmt == null || fmt == 'General') return 0;
-    var id = numFmtIds[fmt];
-    if (id == null) {
-      id = 164 + customFmts.length;
-      numFmtIds[fmt] = id;
-      customFmts[id] = fmt;
-    }
-    var xf = xfByFmt[id];
-    if (xf == null) {
-      xf = xfFmts.length;
-      xfFmts.add(id);
-      xfByFmt[id] = xf;
-    }
-    return xf;
-  }
+  _XlsxWriter(this.wb, this.opts);
 
   int _sst(String s) {
     sstCount++;
@@ -106,37 +111,43 @@ class _XlsxWriter {
   }
 
   Uint8List write() {
-    if (wb.sheetNames.isEmpty) throw StateError('A pasta não tem planilhas');
+    if (wb.sheetNames.isEmpty) throw StateError('The workbook has no sheets');
     final z = ZipWriter();
     final level = opts.compressionLevel;
     final compress = opts.compression;
     void add(String name, String content) => z.addString(name, content, compress: compress, level: level);
 
-    final sheetXml = <String>[];
-    final sheetRels = <String?>[];
-    final comments = <String?>[];
-    final vmls = <String?>[];
+    final out = <_SheetOut>[];
     for (var i = 0; i < wb.sheetNames.length; i++) {
       final ws = wb.sheets[wb.sheetNames[i]] ?? WorkSheet();
-      final res = _writeSheet(ws, i);
-      sheetXml.add(res.$1);
-      sheetRels.add(res.$2);
-      comments.add(res.$3);
-      vmls.add(res.$4);
+      out.add(_writeSheet(ws, i));
     }
 
     final ct = StringBuffer('$_xmlHeader<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="xml" ContentType="application/xml"/>'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
-        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>'
-        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>');
-    for (var i = 0; i < wb.sheetNames.length; i++) {
+        '<Default Extension="vml" ContentType="application/vnd.openxmlformats-officedocument.vmlDrawing"/>');
+    for (final ext in mediaExt) {
+      ct.write('<Default Extension="$ext" ContentType="image/$ext"/>');
+    }
+    ct.write('<Override PartName="/xl/workbook.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>');
+    var drawingNo = 0;
+    for (var i = 0; i < out.length; i++) {
       ct.write('<Override PartName="/xl/worksheets/sheet${i + 1}.xml" '
           'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>');
-      if (comments[i] != null) {
+      if (out[i].comments != null) {
         ct.write('<Override PartName="/xl/comments${i + 1}.xml" '
             'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml"/>');
       }
+      if (out[i].drawing != null) {
+        ct.write('<Override PartName="/xl/drawings/drawing${++drawingNo}.xml" '
+            'ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>');
+      }
+    }
+    for (var t = 1; t <= tableCount; t++) {
+      ct.write('<Override PartName="/xl/tables/table$t.xml" '
+          'ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>');
     }
     ct.write('<Override PartName="/xl/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>'
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>');
@@ -166,14 +177,29 @@ class _XlsxWriter {
     if (sst.isNotEmpty) wbr.write('<Relationship Id="rId${++rid}" Type="$_relBase/sharedStrings" Target="sharedStrings.xml"/>');
     wbr.write('</Relationships>');
     add('xl/_rels/workbook.xml.rels', wbr.toString());
-    for (var i = 0; i < wb.sheetNames.length; i++) {
-      add('xl/worksheets/sheet${i + 1}.xml', sheetXml[i]);
-      if (sheetRels[i] != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', sheetRels[i]!);
-      if (comments[i] != null) add('xl/comments${i + 1}.xml', comments[i]!);
-      if (vmls[i] != null) add('xl/drawings/vmlDrawing${i + 1}.vml', vmls[i]!);
+    drawingNo = 0;
+    var tableNo = 0;
+    for (var i = 0; i < out.length; i++) {
+      final o = out[i];
+      add('xl/worksheets/sheet${i + 1}.xml', o.xml);
+      if (o.rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', o.rels!);
+      if (o.comments != null) add('xl/comments${i + 1}.xml', o.comments!);
+      if (o.vml != null) add('xl/drawings/vmlDrawing${i + 1}.vml', o.vml!);
+      if (o.drawing != null) {
+        drawingNo++;
+        add('xl/drawings/drawing$drawingNo.xml', o.drawing!);
+        add('xl/drawings/_rels/drawing$drawingNo.xml.rels', o.drawingRels!);
+      }
+      for (final t in o.tables) {
+        add('xl/tables/table${++tableNo}.xml', t);
+      }
+    }
+    for (final (path, bytes) in media) {
+      // images are already compressed
+      z.addFile(path, bytes, compress: false);
     }
     add('xl/theme/theme1.xml', _themeXml);
-    add('xl/styles.xml', _stylesXml());
+    add('xl/styles.xml', styles.xml(_xmlHeader, _nsMain));
     if (sst.isNotEmpty) add('xl/sharedStrings.xml', _sstXml());
     return z.finish();
   }
@@ -203,11 +229,26 @@ class _XlsxWriter {
     final names = <DefinedName>[...wb.workbook.names];
     for (var i = 0; i < wb.sheetNames.length; i++) {
       final ws = wb.sheets[wb.sheetNames[i]];
-      final af = ws?.autofilter;
-      if (af == null) continue;
-      if (names.any((n) => n.name == '_xlnm._FilterDatabase' && n.sheet == i)) continue;
-      names.add(DefinedName('_xlnm._FilterDatabase', '${_quoteSheet(wb.sheetNames[i])}!${_absRange(af)}',
-          sheet: i, hidden: true));
+      if (ws == null) continue;
+      final q = _quoteSheet(wb.sheetNames[i]);
+      final af = ws.autofilter;
+      if (af != null && !names.any((n) => n.name == '_xlnm._FilterDatabase' && n.sheet == i)) {
+        names.add(DefinedName('_xlnm._FilterDatabase', '$q!${_absRange(af)}', sheet: i, hidden: true));
+      }
+      // the sheet fields take precedence over names read from the file
+      if (ws.printArea != null) {
+        names.removeWhere((n) => n.name == '_xlnm.Print_Area' && n.sheet == i);
+        names.add(DefinedName('_xlnm.Print_Area', '$q!${_absRange(ws.printArea!)}', sheet: i));
+      }
+      final tr = ws.printTitleRows, tc = ws.printTitleCols;
+      if (tr != null || tc != null) {
+        names.removeWhere((n) => n.name == '_xlnm.Print_Titles' && n.sheet == i);
+        final parts = [
+          if (tc != null) '$q!\$${encodeCol(tc.$1)}:\$${encodeCol(tc.$2)}',
+          if (tr != null) '$q!\$${tr.$1 + 1}:\$${tr.$2 + 1}',
+        ];
+        names.add(DefinedName('_xlnm.Print_Titles', parts.join(','), sheet: i));
+      }
     }
     if (names.isNotEmpty) {
       b.write('<definedNames>');
@@ -230,12 +271,23 @@ class _XlsxWriter {
   static String _quoteSheet(String s) =>
       RegExp(r'^[A-Za-z_][\w.]*$').hasMatch(s) ? s : "'${s.replaceAll("'", "''")}'";
 
-  (String, String?, String?, String?) _writeSheet(WorkSheet ws, int idx) {
+  _SheetOut _writeSheet(WorkSheet ws, int idx) {
     final b = StringBuffer('$_xmlHeader<worksheet xmlns="$_nsMain" xmlns:r="$_nsR">');
     final ref = ws.ref;
+    final ps = ws.pageSetup;
+    if (ws.tabColor != null || (ps != null && ps.fitToPage)) {
+      b.write('<sheetPr>');
+      if (ws.tabColor != null) b.write(colorXml('tabColor', ws.tabColor!));
+      if (ps != null && ps.fitToPage) b.write('<pageSetUpPr fitToPage="1"/>');
+      b.write('</sheetPr>');
+    }
     b.write('<dimension ref="${ref == null ? 'A1' : encodeRange(ref)}"/>');
-    b.write('<sheetViews><sheetView workbookViewId="0"${idx == 0 ? ' tabSelected="1"' : ''}/></sheetViews>');
-    b.write('<sheetFormatPr defaultRowHeight="15"/>');
+    _writeView(b, ws.view, idx == 0);
+    b.write('<sheetFormatPr');
+    if (ws.defaultColWidth != null) b.write(' defaultColWidth="${_fmtNum(ws.defaultColWidth!)}"');
+    b.write(' defaultRowHeight="${_fmtNum(ws.defaultRowHeight ?? 15)}"');
+    if (ws.defaultRowHeight != null) b.write(' customHeight="1"');
+    b.write('/>');
     final cols = ws.cols;
     if (cols != null && cols.any((c) => c != null)) {
       b.write('<cols>');
@@ -252,14 +304,16 @@ class _XlsxWriter {
       b.write('</cols>');
     }
     b.write('<sheetData>');
-    final rels = <String>[];
+    final rels = _Rels();
     final hyperlinks = StringBuffer();
     final commentCells = <(int, int, Cell)>[];
     final rows = ws.rows;
     final date1904 = wb.workbook.props.date1904;
-    if (ref != null) {
-      final lastRow = ws.data.length - 1 < ref.e.r ? ws.data.length - 1 : ref.e.r;
-      for (var r = ref.s.r; r <= (rows != null && rows.length - 1 > lastRow ? rows.length - 1 : lastRow); r++) {
+    if (ref != null || rows != null) {
+      final first = ref?.s.r ?? 0;
+      var last = ref == null ? -1 : (ws.data.length - 1 < ref.e.r ? ws.data.length - 1 : ref.e.r);
+      if (rows != null && rows.length - 1 > last) last = rows.length - 1;
+      for (var r = first; r <= last; r++) {
         final data = r < ws.data.length ? ws.data[r] : null;
         final ri = rows != null && r < rows.length ? rows[r] : null;
         final hasCells = data != null && data.any((c) => c != null);
@@ -286,8 +340,7 @@ class _XlsxWriter {
             if (target.startsWith('#')) {
               hyperlinks.write('<hyperlink ref="$a1" location="${escapeXmlAttr(target.substring(1))}"');
             } else {
-              rels.add(target);
-              hyperlinks.write('<hyperlink ref="$a1" r:id="rId${rels.length}"');
+              hyperlinks.write('<hyperlink ref="$a1" r:id="${rels.add('hyperlink', target, external: true)}"');
             }
             if (cell.l!.tooltip != null) hyperlinks.write(' tooltip="${escapeXmlAttr(cell.l!.tooltip!)}"');
             hyperlinks.write('/>');
@@ -298,6 +351,7 @@ class _XlsxWriter {
       }
     }
     b.write('</sheetData>');
+    if (ws.protection != null) _writeProtection(b, ws.protection!);
     if (ws.autofilter != null) b.write('<autoFilter ref="${encodeRange(ws.autofilter!)}"/>');
     if (ws.merges.isNotEmpty) {
       b.write('<mergeCells count="${ws.merges.length}">');
@@ -306,33 +360,283 @@ class _XlsxWriter {
       }
       b.write('</mergeCells>');
     }
+    if (ws.conditionalFormats.isNotEmpty) _writeConditional(b, ws.conditionalFormats);
+    if (ws.dataValidations.isNotEmpty) _writeValidations(b, ws.dataValidations);
     if (hyperlinks.isNotEmpty) b.write('<hyperlinks>$hyperlinks</hyperlinks>');
+    if (ps != null && (ps.centerHorizontally || ps.centerVertically || ps.printGridLines || ps.printHeadings)) {
+      b.write('<printOptions');
+      if (ps.centerHorizontally) b.write(' horizontalCentered="1"');
+      if (ps.centerVertically) b.write(' verticalCentered="1"');
+      if (ps.printHeadings) b.write(' headings="1"');
+      if (ps.printGridLines) b.write(' gridLines="1"');
+      b.write('/>');
+    }
     final m = ws.margins ?? const {'left': 0.7, 'right': 0.7, 'top': 0.75, 'bottom': 0.75, 'header': 0.3, 'footer': 0.3};
     b.write('<pageMargins left="${m['left'] ?? 0.7}" right="${m['right'] ?? 0.7}" top="${m['top'] ?? 0.75}"'
         ' bottom="${m['bottom'] ?? 0.75}" header="${m['header'] ?? 0.3}" footer="${m['footer'] ?? 0.3}"/>');
+    if (ps != null) {
+      final attrs = StringBuffer();
+      if (ps.paperSize != null) attrs.write(' paperSize="${ps.paperSize}"');
+      if (ps.scale != null) attrs.write(' scale="${ps.scale}"');
+      if (ps.fitToWidth != null) attrs.write(' fitToWidth="${ps.fitToWidth}"');
+      if (ps.fitToHeight != null) attrs.write(' fitToHeight="${ps.fitToHeight}"');
+      if (ps.orientation != null) attrs.write(' orientation="${ps.orientation!.name}"');
+      if (attrs.isNotEmpty) b.write('<pageSetup$attrs/>');
+      if (ps.header != null || ps.footer != null) {
+        b.write('<headerFooter>');
+        if (ps.header != null) b.write('<oddHeader>${_escapeOoxml(ps.header!)}</oddHeader>');
+        if (ps.footer != null) b.write('<oddFooter>${_escapeOoxml(ps.footer!)}</oddFooter>');
+        b.write('</headerFooter>');
+      }
+    }
+    String? drawing, drawingRels;
+    if (ws.images.isNotEmpty) {
+      final no = ++drawingCount;
+      final d = _drawing(ws.images);
+      drawing = d.$1;
+      drawingRels = d.$2;
+      b.write('<drawing r:id="${rels.add('drawing', '../drawings/drawing$no.xml')}"/>');
+    }
     String? commentsXml, vml;
     if (commentCells.isNotEmpty) {
-      b.write('<legacyDrawing r:id="rId${rels.length + 2}"/>');
+      rels.add('comments', '../comments${idx + 1}.xml');
+      b.write('<legacyDrawing r:id="${rels.add('vmlDrawing', '../drawings/vmlDrawing${idx + 1}.vml')}"/>');
       commentsXml = _commentsXml(commentCells);
       vml = _vml(commentCells, idx);
     }
-    b.write('</worksheet>');
-    String? relsXml;
-    if (rels.isNotEmpty || commentCells.isNotEmpty) {
-      final rb = StringBuffer('$_xmlHeader<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">');
-      for (var i = 0; i < rels.length; i++) {
-        rb.write('<Relationship Id="rId${i + 1}" Type="$_relBase/hyperlink" '
-            'Target="${escapeXmlAttr(rels[i])}" TargetMode="External"/>');
+    final tables = <String>[];
+    if (ws.tables.isNotEmpty) {
+      final parts = StringBuffer();
+      for (final t in ws.tables) {
+        final id = ++tableCount;
+        tables.add(_tableXml(ws, t, id));
+        parts.write('<tablePart r:id="${rels.add('table', '../tables/table$id.xml')}"/>');
       }
-      if (commentCells.isNotEmpty) {
-        rb.write('<Relationship Id="rId${rels.length + 1}" Type="$_relBase/comments" Target="../comments${idx + 1}.xml"/>');
-        rb.write('<Relationship Id="rId${rels.length + 2}" Type="$_relBase/vmlDrawing" '
-            'Target="../drawings/vmlDrawing${idx + 1}.vml"/>');
-      }
-      rb.write('</Relationships>');
-      relsXml = rb.toString();
+      b.write('<tableParts count="${ws.tables.length}">$parts</tableParts>');
     }
-    return (b.toString(), relsXml, commentsXml, vml);
+    b.write('</worksheet>');
+    return _SheetOut(b.toString(), rels.isEmpty ? null : rels.xml(), commentsXml, vml, drawing, drawingRels, tables);
+  }
+
+  void _writeView(StringBuffer b, SheetView? v, bool selected) {
+    b.write('<sheetViews><sheetView');
+    if (v != null) {
+      if (!v.showGridLines) b.write(' showGridLines="0"');
+      if (!v.showHeaders) b.write(' showRowColHeaders="0"');
+      if (!v.showZeros) b.write(' showZeros="0"');
+      if (v.rightToLeft) b.write(' rightToLeft="1"');
+    }
+    if (selected) b.write(' tabSelected="1"');
+    if (v?.zoom != null) b.write(' zoomScale="${v!.zoom}" zoomScaleNormal="${v.zoom}"');
+    b.write(' workbookViewId="0"');
+    final fr = v?.frozenRows ?? 0, fc = v?.frozenCols ?? 0;
+    final active = v?.activeCell;
+    if (fr <= 0 && fc <= 0 && active == null) {
+      b.write('/></sheetViews>');
+      return;
+    }
+    b.write('>');
+    String? pane;
+    if (fr > 0 || fc > 0) {
+      pane = fr > 0 && fc > 0 ? 'bottomRight' : (fr > 0 ? 'bottomLeft' : 'topRight');
+      b.write('<pane');
+      if (fc > 0) b.write(' xSplit="$fc"');
+      if (fr > 0) b.write(' ySplit="$fr"');
+      b.write(' topLeftCell="${encodeCellRC(fr, fc)}" activePane="$pane" state="frozen"/>');
+    }
+    final cell = active ?? (pane != null ? encodeCellRC(fr, fc) : 'A1');
+    b.write('<selection${pane != null ? ' pane="$pane"' : ''} activeCell="$cell" sqref="$cell"/>');
+    b.write('</sheetView></sheetViews>');
+  }
+
+  void _writeProtection(StringBuffer b, SheetProtection p) {
+    b.write('<sheetProtection');
+    final hash = p.password != null ? SheetProtection.legacyHash(p.password!) : p.passwordHash;
+    if (hash != null) b.write(' password="$hash"');
+    b.write(' sheet="1"');
+    // OOXML: "1" = the action is protected (not allowed)
+    if (!p.editObjects) b.write(' objects="1"');
+    if (!p.editScenarios) b.write(' scenarios="1"');
+    if (!p.selectLockedCells) b.write(' selectLockedCells="1"');
+    if (!p.selectUnlockedCells) b.write(' selectUnlockedCells="1"');
+    void allowed(String name, bool v) {
+      if (v) b.write(' $name="0"');
+    }
+
+    allowed('formatCells', p.formatCells);
+    allowed('formatColumns', p.formatColumns);
+    allowed('formatRows', p.formatRows);
+    allowed('insertColumns', p.insertColumns);
+    allowed('insertRows', p.insertRows);
+    allowed('insertHyperlinks', p.insertHyperlinks);
+    allowed('deleteColumns', p.deleteColumns);
+    allowed('deleteRows', p.deleteRows);
+    allowed('sort', p.sort);
+    allowed('autoFilter', p.autoFilter);
+    allowed('pivotTables', p.pivotTables);
+    b.write('/>');
+  }
+
+  void _writeConditional(StringBuffer b, List<ConditionalFormat> list) {
+    var priority = 0;
+    for (final cf in list) {
+      if (cf.ranges.isEmpty || cf.rules.isEmpty) continue;
+      final first = encodeCellRC(cf.ranges.first.s.r, cf.ranges.first.s.c);
+      b.write('<conditionalFormatting sqref="${encodeRanges(cf.ranges)}">');
+      for (final rule in cf.rules) {
+        priority++;
+        b.write('<cfRule type="${rule.type}"');
+        if (rule.style != null) b.write(' dxfId="${styles.dxf(rule.style!)}"');
+        b.write(' priority="${rule.priority ?? priority}"');
+        if (rule.stopIfTrue) b.write(' stopIfTrue="1"');
+        var formulas = rule.formulas;
+        final text = rule.text;
+        switch (rule.type) {
+          case 'cellIs':
+            b.write(' operator="${(rule.operator ?? CompareOperator.equal).name}"');
+          case 'containsText' || 'notContainsText' || 'beginsWith' || 'endsWith':
+            if (text != null) {
+              final op = switch (rule.type) {
+                'containsText' => 'containsText',
+                'notContainsText' => 'notContains',
+                _ => rule.type,
+              };
+              b.write(' operator="$op" text="${escapeXmlAttr(text)}"');
+              if (formulas.isEmpty) {
+                final q = '"${text.replaceAll('"', '""')}"';
+                formulas = [
+                  switch (rule.type) {
+                    'containsText' => 'NOT(ISERROR(SEARCH($q,$first)))',
+                    'notContainsText' => 'ISERROR(SEARCH($q,$first))',
+                    'beginsWith' => 'LEFT($first,LEN($q))=$q',
+                    _ => 'RIGHT($first,LEN($q))=$q',
+                  }
+                ];
+              }
+            }
+          case 'top10':
+            b.write(' rank="${rule.rank ?? 10}"');
+            if (rule.percent) b.write(' percent="1"');
+            if (rule.bottom) b.write(' bottom="1"');
+        }
+        if (rule.type == 'colorScale' || rule.type == 'dataBar') {
+          b.write('><${rule.type}>');
+          for (final v in rule.cfvos) {
+            b.write('<cfvo type="${v.type}"${v.value != null ? ' val="${escapeXmlAttr(v.value!)}"' : ''}/>');
+          }
+          for (final c in rule.colors) {
+            b.write(colorXml('color', c));
+          }
+          b.write('</${rule.type}></cfRule>');
+          continue;
+        }
+        if (formulas.isEmpty) {
+          b.write('/>');
+          continue;
+        }
+        b.write('>');
+        for (final f in formulas) {
+          b.write('<formula>${_escapeOoxml(f.startsWith('=') ? f.substring(1) : f)}</formula>');
+        }
+        b.write('</cfRule>');
+      }
+      b.write('</conditionalFormatting>');
+    }
+  }
+
+  void _writeValidations(StringBuffer b, List<DataValidation> list) {
+    final valid = list.where((d) => d.ranges.isNotEmpty).toList();
+    if (valid.isEmpty) return;
+    b.write('<dataValidations count="${valid.length}">');
+    for (final d in valid) {
+      b.write('<dataValidation');
+      if (d.type != ValidationType.any) b.write(' type="${d.type.xml}"');
+      if (d.errorStyle != ValidationErrorStyle.stop) b.write(' errorStyle="${d.errorStyle.name}"');
+      if (d.operator != null && d.operator != CompareOperator.between) b.write(' operator="${d.operator!.name}"');
+      if (d.allowBlank) b.write(' allowBlank="1"');
+      // OOXML: showDropDown="1" HIDES the in-cell drop-down
+      if (!d.showDropDown) b.write(' showDropDown="1"');
+      if (d.showInputMessage) b.write(' showInputMessage="1"');
+      if (d.showErrorMessage) b.write(' showErrorMessage="1"');
+      if (d.errorTitle != null) b.write(' errorTitle="${escapeXmlAttr(d.errorTitle!)}"');
+      if (d.error != null) b.write(' error="${escapeXmlAttr(d.error!)}"');
+      if (d.promptTitle != null) b.write(' promptTitle="${escapeXmlAttr(d.promptTitle!)}"');
+      if (d.prompt != null) b.write(' prompt="${escapeXmlAttr(d.prompt!)}"');
+      b.write(' sqref="${encodeRanges(d.ranges)}">');
+      if (d.formula1 != null) b.write('<formula1>${_escapeOoxml(d.formula1!)}</formula1>');
+      if (d.formula2 != null) b.write('<formula2>${_escapeOoxml(d.formula2!)}</formula2>');
+      b.write('</dataValidation>');
+    }
+    b.write('</dataValidations>');
+  }
+
+  /// Drawing with the images of a sheet, and its relationships.
+  (String, String) _drawing(List<SheetImage> images) {
+    final d = StringBuffer('$_xmlHeader<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"'
+        ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="$_nsR">');
+    final rels = _Rels();
+    var id = 1;
+    for (final img in images) {
+      final ext = img.extension;
+      mediaExt.add(ext);
+      final name = 'image${media.length + 1}.$ext';
+      media.add(('xl/media/$name', img.bytes));
+      final rid = rels.add('image', '../media/$name');
+      var w = img.width, h = img.height;
+      if (w == null || h == null) {
+        final nat = img.naturalSize ?? (100, 100);
+        if (w == null && h == null) {
+          w = nat.$1;
+          h = nat.$2;
+        } else if (w == null) {
+          w = (h! * nat.$1 / nat.$2).round();
+        } else {
+          h = (w * nat.$2 / nat.$1).round();
+        }
+      }
+      const emu = 9525;
+      id++;
+      final descr = img.description == null ? '' : ' descr="${escapeXmlAttr(img.description!)}"';
+      d.write('<xdr:oneCellAnchor><xdr:from><xdr:col>${img.col}</xdr:col><xdr:colOff>${img.offsetX * emu}</xdr:colOff>'
+          '<xdr:row>${img.row}</xdr:row><xdr:rowOff>${img.offsetY * emu}</xdr:rowOff></xdr:from>'
+          '<xdr:ext cx="${w * emu}" cy="${h * emu}"/>'
+          '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="$id" name="Picture ${id - 1}"$descr/>'
+          '<xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr>'
+          '<xdr:blipFill><a:blip r:embed="$rid"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>'
+          '<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w * emu}" cy="${h * emu}"/></a:xfrm>'
+          '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor>');
+    }
+    d.write('</xdr:wsDr>');
+    return (d.toString(), rels.xml());
+  }
+
+  String _tableXml(WorkSheet ws, SheetTable t, int id) {
+    var name = t.name ?? 'Table$id';
+    while (!tableNames.add(name.toLowerCase())) {
+      name = '${name}_$id';
+    }
+    final r = t.range;
+    final used = <String>{};
+    final cols = StringBuffer();
+    for (var c = r.s.c; c <= r.e.c; c++) {
+      final cell = ws.cellAt(r.s.r, c);
+      var col = cell == null || cell.v == null ? '' : (cell.w ?? cell.v.toString());
+      col = col.replaceAll(RegExp(r'[\r\n]+'), ' ').trim();
+      if (col.isEmpty) col = 'Column${c - r.s.c + 1}';
+      var unique = col;
+      for (var k = 2; !used.add(unique.toLowerCase()); k++) {
+        unique = '$col$k';
+      }
+      cols.write('<tableColumn id="${c - r.s.c + 1}" name="${escapeXmlAttr(unique)}"/>');
+    }
+    final ref = encodeRange(r);
+    return '$_xmlHeader<table xmlns="$_nsMain" id="$id" name="${escapeXmlAttr(name)}" '
+        'displayName="${escapeXmlAttr(name)}" ref="$ref" totalsRowShown="0">'
+        '${t.showFilterButton ? '<autoFilter ref="$ref"/>' : ''}'
+        '<tableColumns count="${r.e.c - r.s.c + 1}">$cols</tableColumns>'
+        '<tableStyleInfo name="${escapeXmlAttr(t.style)}" showFirstColumn="${t.showFirstColumn ? 1 : 0}" '
+        'showLastColumn="${t.showLastColumn ? 1 : 0}" showRowStripes="${t.showRowStripes ? 1 : 0}" '
+        'showColumnStripes="${t.showColumnStripes ? 1 : 0}"/></table>';
   }
 
   void _writeCell(StringBuffer b, Cell cell, int r, int c, bool date1904) {
@@ -340,17 +644,20 @@ class _XlsxWriter {
     Object? v = cell.v;
     var t = cell.t;
     var z = cell.z;
-    if (t == CellType.d && v is DateTime && !opts.cellDates) {
-      v = datenum(v, date1904: date1904);
-      t = CellType.n;
-      z ??= SSF.getTable()[14] ?? 'm/d/yy';
+    final st = cell.s;
+    final style = st is CellStyle ? st : null;
+    if (t == CellType.d) {
+      z ??= style?.numFmt ?? SSF.getTable()[14] ?? 'm/d/yy';
+      if (v is DateTime && !opts.cellDates) {
+        v = datenum(v, date1904: date1904);
+        t = CellType.n;
+      }
     }
+    final s = styles.xf(z, style);
     if (t == CellType.z && cell.f == null && cell.F == null) {
-      final s = _xfFor(z, t);
       b.write('<c r="$a1"${s > 0 ? ' s="$s"' : ''}/>');
       return;
     }
-    final s = _xfFor(z, cell.t == CellType.d ? CellType.d : t);
     b.write('<c r="$a1"');
     if (s > 0) b.write(' s="$s"');
     String? vstr;
@@ -454,32 +761,6 @@ class _XlsxWriter {
     return b.toString();
   }
 
-  String _stylesXml() {
-    final b = StringBuffer('$_xmlHeader<styleSheet xmlns="$_nsMain">');
-    if (customFmts.isNotEmpty) {
-      b.write('<numFmts count="${customFmts.length}">');
-      customFmts.forEach((id, code) {
-        b.write('<numFmt numFmtId="$id" formatCode="${escapeXmlAttr(code)}"/>');
-      });
-      b.write('</numFmts>');
-    }
-    b.write('<fonts count="1"><font><sz val="11"/><color theme="1"/><name val="Calibri"/>'
-        '<family val="2"/><scheme val="minor"/></font></fonts>'
-        '<fills count="2"><fill><patternFill patternType="none"/></fill>'
-        '<fill><patternFill patternType="gray125"/></fill></fills>'
-        '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>');
-    b.write('<cellXfs count="${xfFmts.length}">');
-    for (final id in xfFmts) {
-      b.write('<xf numFmtId="$id" fontId="0" fillId="0" borderId="0" xfId="0"'
-          '${id != 0 ? ' applyNumberFormat="1"' : ''}/>');
-    }
-    b.write('</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
-        '<dxfs count="0"/><tableStyles count="0" defaultTableStyle="TableStyleMedium9" defaultPivotStyle="PivotStyleMedium4"/>'
-        '</styleSheet>');
-    return b.toString();
-  }
-
   String _sstXml() {
     final b = StringBuffer('$_xmlHeader<sst xmlns="$_nsMain" count="$sstCount" uniqueCount="${sst.length}">');
     for (final s in sst) {
@@ -491,6 +772,7 @@ class _XlsxWriter {
     return b.toString();
   }
 }
+
 
 String _fmtNum(double v) {
   final s = v.toStringAsFixed(6);

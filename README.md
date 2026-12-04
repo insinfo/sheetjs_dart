@@ -12,7 +12,7 @@ A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (C
 
 | Format | Read | Write | Notes |
 |---|---|---|---|
-| XLSX / XLSM | yes | yes | formulas (including shared and array formulas), number formats, merges, hyperlinks, comments, defined names, autofilter, 1904 date system |
+| XLSX / XLSM | yes | yes | formulas (including shared and array formulas), number formats, merges, hyperlinks, comments, defined names, autofilter, 1904 date system; beyond SheetJS CE: cell styles, frozen panes and sheet view, tab color, protection, data validation, conditional formatting, page setup, print area and titles, images and tables (see below) |
 | ODS | yes | yes | also in-place editing with `OdsDocument` |
 | FODS (flat XML ODS) | yes | yes | |
 | CSV / TXT | yes | yes | separator, number and date detection as in SheetJS; TXT is UTF-16LE |
@@ -83,6 +83,71 @@ void main() {
 
 Repeated rows and columns (`table:number-rows-repeated`, common in LibreOffice files with over a million empty rows) are never expanded. An edit splits only the run it touches.
 
+### Styles and sheet features (XLSX)
+
+SheetJS Community Edition does not write cell styles and reads only the fill. This port reads and writes the full style, plus the sheet features that spreadsheet exports usually need. They are written to XLSX; reading them back needs `ReadOptions(cellStyles: true)` for the cell styles, while the sheet features are always read.
+
+```dart
+import 'package:sheetjs_dart/io.dart';
+
+void main() {
+  const header = CellStyle(
+    font: CellFont(bold: true, color: SheetColor.white),
+    fill: CellFill.solid(SheetColor.blue),
+    border: CellBorder.all(BorderSide(BorderStyle.thin)),
+    alignment: CellAlignment(horizontal: HorizontalAlign.center, wrapText: true),
+  );
+  final ws = XLSX.utils.aoaToSheet([
+    ['Name', 'Amount', 'Date', 'Status'],
+    ['Alpha', 10, DateTime.utc(2024, 1, 2), 'open'],
+    ['Beta', 20.5, DateTime.utc(2024, 1, 3), 'closed'],
+  ]);
+  ws.setStyle('A1:D1', header);                         // creates empty cells where needed
+  ws['B4'] = Cell.formula('SUM(B2:B3)', 30.5)
+    ..style = const CellStyle(numFmt: '#,##0.00', font: CellFont(bold: true));
+  ws.merge('A5:D5');
+  ws.freeze(rows: 1);                                   // frozen header row
+  ws.autoFitColumns();                                  // widths from the content
+  ws.tabColor = SheetColor('#C00000');
+  ws.dataValidations.add(DataValidation.list('D2:D100', items: ['open', 'closed']));
+  ws.conditionalFormats.add(ConditionalFormat.range('B2:B3', [
+    CfRule.cellIs(CompareOperator.greaterThan, '15',
+        const CellStyle(font: CellFont(color: SheetColor.red))),
+    CfRule.dataBar(SheetColor('638EC6')),
+  ]));
+  ws.tables.add(SheetTable.range('A1:D3', name: 'Orders'));
+  ws.pageSetup = PageSetup(orientation: PageOrientation.landscape, paperSize: PageSetup.a4,
+      fitToWidth: 1, fitToHeight: 0, footer: '&CPage &P of &N');
+  ws.printTitleRows = (0, 0);
+  // ws.images.add(SheetImage.at('F2', pngBytes, width: 120));
+  // ws.protection = SheetProtection(password: 'secret', sort: true);
+  writeFile(XLSX.utils.bookNew(ws, 'Report'), 'report.xlsx');
+
+  final back = readFile('report.xlsx', const ReadOptions(cellStyles: true));
+  print(back.sheets['Report']!['A1']!.style); // CellStyle(CellFont(... bold ...), ...)
+}
+```
+
+| Feature | API |
+|---|---|
+| Font, fill, border, alignment, rotation, wrap, number format, locked/hidden | `CellStyle`, `CellFont`, `CellFill`, `CellBorder`, `CellAlignment`; `cell.style` (= `cell.s`), `ws.setStyle(range, style)` |
+| Colors | `SheetColor('#RRGGBB')`, `SheetColor.theme(4, tint: -0.25)`, `SheetColor.indexed(10)` |
+| Column widths, row heights, hidden, outline level | `ws.setColumnWidth`, `ws.setRowHeight`, `ws.column(c)`, `ws.row(r)`, `ws.autoFitColumns()`, `ws.defaultColWidth`, `ws.defaultRowHeight` |
+| Merges | `ws.merge('A1:C1')`, `ws.unmerge('A1')`, `ws.merges` |
+| Frozen panes, gridlines, headers, zoom, right-to-left | `ws.freeze(rows:, cols:)`, `ws.view` (`SheetView`) |
+| Tab color | `ws.tabColor` |
+| Sheet protection | `ws.protection` (`SheetProtection`; flags mean "allowed"; Excel's legacy password hash) |
+| Data validation | `ws.dataValidations` (`DataValidation.list`, `.between`, `.custom`, or any type/operator) |
+| Conditional formatting | `ws.conditionalFormats` (`CfRule.cellIs`, `.expression`, `.containsText`, `.duplicateValues`, `.top`, `.colorScale`, `.dataBar`) |
+| Page setup, header/footer, print area, print titles | `ws.pageSetup` (`PageSetup`), `ws.printArea`, `ws.printTitleRows`, `ws.printTitleCols` |
+| Images (PNG, JPEG, GIF, BMP) | `ws.images` (`SheetImage`) |
+| Tables (ListObjects) | `ws.tables` (`SheetTable`) |
+| Insert/delete rows and columns | `ws.insertRows`, `ws.deleteRows`, `ws.insertColumns`, `ws.deleteColumns`; they move cells, merges, ranges, images and tables and adjust the formula references of the sheet |
+
+Styles are deduplicated when writing: thousands of cells sharing a style (or equal styles) produce a single `xf`, and cells read from a file share one `CellStyle` per `xf`. Empty cells that carry only a style are kept when reading with `sheetStubs: true`, as in SheetJS. Generated files were checked in Microsoft Excel (opened without repairs, and the features read back via COM) and in openpyxl.
+
+Not supported: charts, pivot tables, sparklines, rich text runs inside a cell, and styles in the ODS/FODS writer (the ODS editor `OdsDocument` keeps the existing styles).
+
 ### Command line
 
 ```sh
@@ -115,7 +180,9 @@ dart run sheetjs_dart:sheetjs input.xlsx output.json        # sheet_to_json
 | `utils.format_cell` | `formatCell` |
 | `utils.cell_set_number_format` / `cell_set_hyperlink` / `cell_add_comment` / `sheet_set_array_formula` | `cellSetNumberFormat` / `cellSetHyperlink` / `cellAddComment` / `sheetSetArrayFormula` |
 | `XLSX.SSF.format(fmt, v)` | `SSF.format(fmt, v)` |
-| options `cellDates`, `cellNF`, `cellText`, `cellFormula`, `sheetRows`, `sheets`, `dateNF`, `raw`, `FS` | `ReadOptions(cellDates: …, cellNF: …, …, fs: …)` |
+| options `cellDates`, `cellNF`, `cellText`, `cellFormula`, `cellStyles`, `sheetRows`, `sheets`, `dateNF`, `raw`, `FS` | `ReadOptions(cellDates: …, cellNF: …, …, fs: …)` |
+| `cell.s` (SheetJS Pro / xlsx-js-style) | `cell.s` / `cell.style` (`CellStyle`) |
+| `ws['!protect']`, `ws['!autofilter']`, `ws['!margins']` | `ws.protection`, `ws.autofilter`, `ws.margins` |
 | options `bookType`, `compression`, `bookSST`, `FS`, `RS` | `WriteOptions(bookType: …, compression: …, bookSST: …, fs: …, rs: …)` |
 
 Dates: a `DateTime` is treated as UTC wall-clock time (`DateTime.utc`), the equivalent of running SheetJS with `TZ=UTC`. `datenum` and `numdate` follow SheetJS, including the 1900 leap-year bug and the 1904 date system.
@@ -138,7 +205,9 @@ The port reproduces the original's behavior, with the following deliberate excep
 
 Number formatting (`SSF`) matches `xlsx.full.min.js` 0.20.3 exactly in 377,713 test cases and in another 5.5 million randomized cases. That includes rounding without sign handling: `SSF.format('0.00', -0.125)` returns `-0.12`.
 
-Not ported: binary formats (XLS/BIFF, XLSB, Numbers, Lotus, etc.), cell styles beyond number formats (`cellStyles`), charts and VBA (in XLSX).
+With `cellStyles: true`, `cell.s` holds the complete style (`CellStyle`) instead of the fill-only object of SheetJS CE.
+
+Not ported: binary formats (XLS/BIFF, XLSB, Numbers, Lotus, etc.), charts, pivot tables and VBA (in XLSX).
 
 ## Performance
 
@@ -174,6 +243,7 @@ The tests do not use `package:test`, to keep zero dependencies. Each file runs o
 dart run test/compat_test.dart     # parsing identical to SheetJS (references in test/fixtures/ref)
 dart run test/ods_edit_test.dart   # ODS editing
 dart run test/utils_test.dart      # utils and round trips through every format
+dart run test/xlsx_features_test.dart  # XLSX styles, view, validation, conditional formatting, images, tables...
 dart run test/ssf_test.dart        # number formatting against the SheetJS SSF
 dart run test/zip_test.dart        # inflate/deflate/zip
 ```

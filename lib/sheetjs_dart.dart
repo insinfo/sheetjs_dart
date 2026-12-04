@@ -12,6 +12,8 @@ library;
 
 export 'src/model/address.dart';
 export 'src/model/cell.dart';
+export 'src/model/sheet_features.dart';
+export 'src/model/style.dart';
 export 'src/model/workbook.dart';
 export 'src/model/worksheet.dart';
 export 'src/options.dart';

@@ -1,6 +1,8 @@
 /// Cell, like SheetJS's `Cell` object (`{t, v, w, f, F, z, l, c, ...}`).
 library;
 
+import 'style.dart';
+
 /// Cell type (SheetJS's `cell.t`). The names mirror the SheetJS letters.
 enum CellType {
   /// Boolean (`'b'`).
@@ -120,21 +122,43 @@ class Cell {
   /// Hidden comments (SheetJS's `cell.c.hidden`).
   bool commentsHidden = false;
   String? h;
+
+  /// Style. In XLSX it is a [CellStyle] (see [style]); other formats may
+  /// store other objects.
   Object? s;
+
+  /// [s] as a [CellStyle], or `null`.
+  CellStyle? get style {
+    final x = s;
+    return x is CellStyle ? x : null;
+  }
+
+  set style(CellStyle? value) => s = value;
 
   Cell(this.t, [this.v, this.w]) ;
 
   /// Text cell.
-  Cell.string(String value) : this(CellType.s, value);
+  Cell.string(String value, {CellStyle? style}) : this._styled(CellType.s, value, style);
 
   /// Numeric cell, optionally with a format.
-  Cell.number(num value, {this.z}) : t = CellType.n, v = value;
+  Cell.number(num value, {this.z, CellStyle? style})
+      : t = CellType.n,
+        v = value,
+        s = style;
 
   /// Boolean cell.
-  Cell.boolean(bool value) : this(CellType.b, value);
+  Cell.boolean(bool value, {CellStyle? style}) : this._styled(CellType.b, value, style);
 
   /// Date cell (`t: 'd'`).
-  Cell.date(DateTime value, {this.z}) : t = CellType.d, v = value;
+  Cell.date(DateTime value, {this.z, CellStyle? style})
+      : t = CellType.d,
+        v = value,
+        s = style;
+
+  /// Empty cell that only carries a style.
+  Cell.blank({CellStyle? style}) : this._styled(CellType.z, null, style);
+
+  Cell._styled(this.t, this.v, this.s);
 
   /// Error cell from the text (`#N/A`) or the code.
   factory Cell.error(Object err) {

@@ -5,6 +5,7 @@ library;
 
 import '../model/address.dart';
 import '../model/cell.dart';
+import '../model/sheet_features.dart';
 import '../model/workbook.dart';
 import '../model/worksheet.dart';
 import '../options.dart';
@@ -15,6 +16,7 @@ import '../xml/scanner.dart';
 import '../zip/zip.dart';
 import 'formula_shift.dart';
 import 'props.dart';
+import 'xlsx_styles.dart';
 
 const String _relOfficeDoc = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const String _relStrictOfficeDoc = 'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument';
@@ -117,32 +119,6 @@ List<String> _parseSst(String xml) {
   return out;
 }
 
-class _Styles {
-  final Map<int, String> numFmts = {};
-  final List<int> xfNumFmt = [];
-}
-
-_Styles _parseStyles(String xml) {
-  final st = _Styles();
-  final sc = XmlScanner(xml);
-  var inCellXfs = false;
-  while (sc.next()) {
-    switch (sc.localName) {
-      case 'numFmt':
-        if (!sc.opens) break;
-        final id = int.tryParse(sc.attr('numFmtId') ?? '');
-        final code = sc.attr('formatCode');
-        if (id != null && code != null) st.numFmts[id] = _unescapeOoxml(code);
-      case 'cellXfs':
-        if (sc.isStart) inCellXfs = true;
-        if (sc.isEnd) inCellXfs = false;
-      case 'xf':
-        if (inCellXfs && sc.opens) st.xfNumFmt.add(int.tryParse(sc.attr('numFmtId') ?? '0') ?? 0);
-    }
-  }
-  return st;
-}
-
 /// Implicit formats used by Excel when the id is not in the table
 /// (SheetJS `SSFImplicit`).
 const Map<int, String> _implicit = {
@@ -204,7 +180,7 @@ const Map<int, String> _implicit = {
 
 /// Reads an XLSX file from an already opened ZIP.
 WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
-  // parte principal
+  // main part
   var wbPath = 'xl/workbook.xml';
   final root = _parseRels(zip, '');
   for (final r in root.values) {
@@ -213,7 +189,7 @@ WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
   final wbEntry = zip.find(wbPath) ?? zip.find('xl/workbook.bin');
   if (wbEntry == null) throw const FormatException('XLSX sem workbook.xml');
   if (wbEntry.name.endsWith('.bin')) {
-    throw UnsupportedError('XLSB não é suportado por este port');
+    throw UnsupportedError('XLSB is not supported by this port');
   }
   final wbRels = _parseRels(zip, wbPath);
 
@@ -262,16 +238,16 @@ WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
   wb.bookType = wbEntry.name.endsWith('.xlsm') || zip.find('xl/vbaProject.bin') != null ? 'xlsm' : 'xlsx';
   if (opts.bookSheets || opts.bookProps) return wb;
 
-  // textos compartilhados e estilos
+  // shared strings and styles
   var sst = const <String>[];
-  var styles = _Styles();
+  var styles = XlsxStyles();
   for (final r in wbRels.values) {
     if (r.type.endsWith('/sharedStrings')) {
       final e = zip.find(r.target);
       if (e != null) sst = _parseSst(e.text);
     } else if (r.type.endsWith('/styles')) {
       final e = zip.find(r.target);
-      if (e != null) styles = _parseStyles(e.text);
+      if (e != null) styles = parseXlsxStyles(e.text, _unescapeOoxml, full: true);
     }
   }
   final table = SSF.getTable();
@@ -291,10 +267,41 @@ WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
     _applySheetRels(zip, ws, entry.text, rels);
     wb.sheets[name] = ws;
   }
+  _applyPrintNames(wb);
   return wb;
 }
 
-WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Function(int) fmtOf,
+final RegExp _areaRe = RegExp(r'!\$?([A-Za-z]{1,3})\$?(\d+):\$?([A-Za-z]{1,3})\$?(\d+)$');
+final RegExp _titleRowsRe = RegExp(r'!\$?(\d+):\$?(\d+)(?=,|$)');
+final RegExp _titleColsRe = RegExp(r'!\$?([A-Za-z]{1,3}):\$?([A-Za-z]{1,3})(?=,|$)');
+
+/// `_xlnm.Print_Area` and `_xlnm.Print_Titles` → [WorkSheet.printArea],
+/// [WorkSheet.printTitleRows] and [WorkSheet.printTitleCols]. The names stay
+/// in the workbook (as in SheetJS).
+void _applyPrintNames(WorkBook wb) {
+  for (final n in wb.workbook.names) {
+    final i = n.sheet;
+    if (i == null || i < 0 || i >= wb.sheetNames.length) continue;
+    final ws = wb.sheets[wb.sheetNames[i]];
+    if (ws == null) continue;
+    if (n.name == '_xlnm.Print_Area' && !n.ref.contains(',')) {
+      final m = _areaRe.firstMatch(n.ref);
+      if (m != null) {
+        ws.printArea = CellRange.fromBounds(int.parse(m.group(2)!) - 1, decodeCol(m.group(1)!.toUpperCase()),
+            int.parse(m.group(4)!) - 1, decodeCol(m.group(3)!.toUpperCase()));
+      }
+    } else if (n.name == '_xlnm.Print_Titles') {
+      final r = _titleRowsRe.firstMatch(n.ref);
+      if (r != null) ws.printTitleRows = (int.parse(r.group(1)!) - 1, int.parse(r.group(2)!) - 1);
+      final c = _titleColsRe.firstMatch(n.ref);
+      if (c != null) {
+        ws.printTitleCols = (decodeCol(c.group(1)!.toUpperCase()), decodeCol(c.group(2)!.toUpperCase()));
+      }
+    }
+  }
+}
+
+WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Function(int) fmtOf,
     ReadOptions opts, bool date1904) {
   final ws = WorkSheet();
   final sc = XmlScanner(xml);
@@ -307,12 +314,198 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
   final rows = <RowInfo?>[];
   final sheetRows = opts.sheetRows;
   var stop = false;
-  // cache de formato por índice de xf
+  // number format cache by xf index
   final xfFmtCache = <int, String>{};
   final xfIsDate = <int, bool>{};
+  SheetView? view;
+  PageSetup? page;
+  var fitToPage = false;
+  ConditionalFormat? cf;
+  CfRule? rule;
+  DataValidation? dv;
+  var textFrom = -1;
 
   while (!stop && sc.next()) {
-    switch (sc.localName) {
+    final local = sc.localName;
+    switch (local) {
+      case 'extLst':
+        // extensions (x14 conditional formats, sparklines...) are skipped
+        if (sc.isStart) {
+          var depth = 1;
+          while (depth > 0 && sc.next()) {
+            if (sc.localIs('extLst')) {
+              if (sc.isStart) depth++;
+              if (sc.isEnd) depth--;
+            }
+          }
+        }
+      case 'tabColor':
+        if (sc.opens) ws.tabColor = readXlsxColor(sc);
+      case 'pageSetUpPr':
+        if (sc.opens && parseXmlBool(sc.attr('fitToPage'))) fitToPage = true;
+      case 'sheetView':
+        if (!sc.opens || view != null) break;
+        bool on(String a) => sc.attr(a) == null || parseXmlBool(sc.attr(a));
+        final zoom = int.tryParse(sc.attr('zoomScale') ?? '');
+        view = SheetView(
+          showGridLines: on('showGridLines'),
+          showHeaders: on('showRowColHeaders'),
+          showZeros: on('showZeros'),
+          rightToLeft: parseXmlBool(sc.attr('rightToLeft')),
+          zoom: zoom == 100 ? null : zoom,
+        );
+      case 'pane':
+        if (!sc.opens || view == null) break;
+        final state = sc.attr('state');
+        if (state == 'frozen' || state == 'frozenSplit') {
+          view.frozenCols = double.tryParse(sc.attr('xSplit') ?? '')?.toInt() ?? 0;
+          view.frozenRows = double.tryParse(sc.attr('ySplit') ?? '')?.toInt() ?? 0;
+        }
+      case 'selection':
+        if (!sc.opens || view == null) break;
+        final ac = sc.attr('activeCell');
+        if (ac != null && ac != 'A1' && ac != encodeCellRC(view.frozenRows, view.frozenCols)) view.activeCell = ac;
+      case 'sheetFormatPr':
+        if (!sc.opens) break;
+        ws.defaultColWidth = double.tryParse(sc.attr('defaultColWidth') ?? '');
+        if (parseXmlBool(sc.attr('customHeight'))) {
+          ws.defaultRowHeight = double.tryParse(sc.attr('defaultRowHeight') ?? '');
+        }
+      case 'sheetProtection':
+        if (!sc.opens) break;
+        // OOXML: "1" = the action is protected (not allowed)
+        bool locked(String a, bool def) => sc.attr(a) == null ? def : parseXmlBool(sc.attr(a));
+        if (!locked('sheet', false)) break;
+        ws.protection = SheetProtection(
+          passwordHash: sc.attr('password'),
+          editObjects: !locked('objects', false),
+          editScenarios: !locked('scenarios', false),
+          selectLockedCells: !locked('selectLockedCells', false),
+          selectUnlockedCells: !locked('selectUnlockedCells', false),
+          formatCells: !locked('formatCells', true),
+          formatColumns: !locked('formatColumns', true),
+          formatRows: !locked('formatRows', true),
+          insertColumns: !locked('insertColumns', true),
+          insertRows: !locked('insertRows', true),
+          insertHyperlinks: !locked('insertHyperlinks', true),
+          deleteColumns: !locked('deleteColumns', true),
+          deleteRows: !locked('deleteRows', true),
+          sort: !locked('sort', true),
+          autoFilter: !locked('autoFilter', true),
+          pivotTables: !locked('pivotTables', true),
+        );
+      case 'conditionalFormatting':
+        if (sc.isStart) {
+          cf = ConditionalFormat(parseRanges(sc.attr('sqref') ?? ''), []);
+        } else if (sc.isEnd) {
+          if (cf != null && cf.rules.isNotEmpty && cf.ranges.isNotEmpty) ws.conditionalFormats.add(cf);
+          cf = null;
+        }
+      case 'cfRule':
+        if (sc.isEnd) {
+          rule = null;
+          break;
+        }
+        if (cf == null || !sc.opens) break;
+        final dxf = int.tryParse(sc.attr('dxfId') ?? '');
+        final r = CfRule(
+          type: sc.attr('type') ?? 'expression',
+          operator: CompareOperator.fromXml(sc.attr('operator')),
+          text: sc.attr('text'),
+          style: dxf != null && dxf >= 0 && dxf < styles.dxfs.length ? styles.dxfs[dxf] : null,
+          rank: int.tryParse(sc.attr('rank') ?? ''),
+          percent: parseXmlBool(sc.attr('percent')),
+          bottom: parseXmlBool(sc.attr('bottom')),
+          stopIfTrue: parseXmlBool(sc.attr('stopIfTrue')),
+          priority: int.tryParse(sc.attr('priority') ?? ''),
+        );
+        cf.rules.add(r);
+        rule = sc.isStart ? r : null;
+      case 'formula':
+        if (rule == null) break;
+        if (sc.isStart) {
+          textFrom = sc.tagEnd;
+        } else if (sc.isEnd) {
+          rule.formulas.add(_unescapeOoxml(sc.textSince(textFrom)));
+        }
+      case 'cfvo':
+        if (rule != null && sc.opens) rule.cfvos.add(CfValue(sc.attr('type') ?? 'min', sc.attr('val')));
+      case 'color':
+        if (rule != null && sc.opens) {
+          final c = readXlsxColor(sc);
+          if (c != null) rule.colors.add(c);
+        }
+      case 'dataValidation':
+        if (sc.isEnd) {
+          dv = null;
+          break;
+        }
+        if (!sc.opens) break;
+        final d = DataValidation(
+          ranges: parseRanges(sc.attr('sqref') ?? ''),
+          type: ValidationType.fromXml(sc.attr('type')),
+          operator: CompareOperator.fromXml(sc.attr('operator')),
+          allowBlank: parseXmlBool(sc.attr('allowBlank')),
+          showDropDown: !parseXmlBool(sc.attr('showDropDown')),
+          showInputMessage: parseXmlBool(sc.attr('showInputMessage')),
+          showErrorMessage: parseXmlBool(sc.attr('showErrorMessage')),
+          errorStyle: switch (sc.attr('errorStyle')) {
+            'warning' => ValidationErrorStyle.warning,
+            'information' => ValidationErrorStyle.information,
+            _ => ValidationErrorStyle.stop,
+          },
+          errorTitle: sc.attr('errorTitle'),
+          error: sc.attr('error'),
+          promptTitle: sc.attr('promptTitle'),
+          prompt: sc.attr('prompt'),
+        );
+        if (d.ranges.isNotEmpty) ws.dataValidations.add(d);
+        dv = sc.isStart ? d : null;
+      case 'formula1' || 'formula2':
+        if (dv == null) break;
+        if (sc.isStart) {
+          textFrom = sc.tagEnd;
+        } else if (sc.isEnd) {
+          final t = _unescapeOoxml(sc.textSince(textFrom));
+          if (local == 'formula1') {
+            dv.formula1 = t;
+          } else {
+            dv.formula2 = t;
+          }
+        }
+      case 'printOptions':
+        if (!sc.opens) break;
+        (page ??= PageSetup())
+          ..centerHorizontally = parseXmlBool(sc.attr('horizontalCentered'))
+          ..centerVertically = parseXmlBool(sc.attr('verticalCentered'))
+          ..printGridLines = parseXmlBool(sc.attr('gridLines'))
+          ..printHeadings = parseXmlBool(sc.attr('headings'));
+      case 'pageSetup':
+        if (!sc.opens) break;
+        final p = page ??= PageSetup();
+        p.paperSize = int.tryParse(sc.attr('paperSize') ?? '');
+        final scale = int.tryParse(sc.attr('scale') ?? '');
+        p.scale = scale == 100 ? null : scale;
+        p.orientation = switch (sc.attr('orientation')) {
+          'landscape' => PageOrientation.landscape,
+          'portrait' => PageOrientation.portrait,
+          _ => null,
+        };
+        if (fitToPage) {
+          p.fitToWidth = int.tryParse(sc.attr('fitToWidth') ?? '') ?? 1;
+          p.fitToHeight = int.tryParse(sc.attr('fitToHeight') ?? '') ?? 1;
+        }
+      case 'oddHeader' || 'oddFooter':
+        if (sc.isStart) {
+          textFrom = sc.tagEnd;
+        } else if (sc.isEnd) {
+          final t = _unescapeOoxml(sc.textSince(textFrom));
+          if (local == 'oddHeader') {
+            (page ??= PageSetup()).header = t;
+          } else {
+            (page ??= PageSetup()).footer = t;
+          }
+        }
       case 'dimension':
         final ref = sc.attr('ref');
         if (ref != null) {
@@ -401,7 +594,7 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
             }
           }
         }
-        // célula
+        // cell
         final cell = Cell(CellType.n);
         var keep = true;
         switch (t) {
@@ -448,7 +641,7 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
           default:
             cell.v = _num(v ?? '');
         }
-        // fórmulas
+        // formulas
         if (opts.cellFormula) {
           if (ftype == 'shared' && fsi != null) {
             if (f != null && f.isNotEmpty) {
@@ -473,10 +666,11 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
           if (cell.f != null || cell.F != null) keep = true;
         }
         if (!keep) break;
-        // formato e texto
+        // number format and text
         final fmtId = s < styles.xfNumFmt.length ? styles.xfNumFmt[s] : 0;
         final fmt = xfFmtCache[s] ??= fmtOf(fmtId);
         if (opts.cellNF) cell.z = fmt;
+        if (opts.cellStyles && s != 0) cell.s = styles.styleOf(s, fmtOf);
         if (opts.cellDates && cell.t == CellType.n && cell.v is num && (xfIsDate[s] ??= SSF.isDate(fmt))) {
           cell.v = numdate((cell.v as num) + (date1904 ? 1462 : 0));
           cell.t = CellType.d;
@@ -525,6 +719,8 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
   }
   if (cols.isNotEmpty) ws.cols = cols;
   if (rows.isNotEmpty) ws.rows = rows;
+  if (view != null && !view.isDefault) ws.view = view;
+  if (page != null) ws.pageSetup = page;
   CellRange? ref = dim;
   if (er >= 0) {
     if (ref == null) {
@@ -545,7 +741,15 @@ WorkSheet _parseSheet(String xml, List<String> sst, _Styles styles, String Funct
 }
 
 void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel> rels) {
-  // hiperlinks
+  for (final rel in rels.values) {
+    if (rel.external) continue;
+    if (rel.type.endsWith('/drawing')) {
+      _readDrawing(zip, ws, rel.target);
+    } else if (rel.type.endsWith('/table')) {
+      _readTable(zip, ws, rel.target);
+    }
+  }
+  // hyperlinks
   if (xml.contains('hyperlink')) {
     final sc = XmlScanner(xml);
     while (sc.next()) {
@@ -577,7 +781,7 @@ void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel>
       }
     }
   }
-  // comentários
+  // comments
   for (final rel in rels.values) {
     if (!rel.type.endsWith('/comments')) continue;
     final e = zip.find(rel.target);
@@ -611,6 +815,112 @@ void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel>
       }
     }
   }
+}
+
+/// Images (`xdr:pic`) of a drawing part. Charts and shapes are not read.
+void _readDrawing(ZipArchive zip, WorkSheet ws, String path) {
+  final e = zip.find(path);
+  if (e == null) return;
+  final rels = _parseRels(zip, path);
+  final sc = XmlScanner(e.text);
+  const emu = 9525;
+  var col = 0, row = 0, colOff = 0, rowOff = 0;
+  int? cx, cy;
+  String? embed, descr;
+  var inFrom = false, isPic = false;
+  var vFrom = -1;
+  while (sc.next()) {
+    final local = sc.localName;
+    switch (local) {
+      case 'oneCellAnchor' || 'twoCellAnchor' || 'absoluteAnchor':
+        if (sc.isStart) {
+          col = row = colOff = rowOff = 0;
+          cx = cy = null;
+          embed = descr = null;
+          isPic = false;
+        } else if (sc.isEnd && isPic && embed != null) {
+          final rel = rels[embed];
+          final media = rel == null || rel.external ? null : zip.find(rel.target);
+          if (media == null) break;
+          final bytes = media.content;
+          try {
+            imageExtension(bytes);
+          } catch (_) {
+            break; // EMF, WMF, SVG...
+          }
+          ws.images.add(SheetImage(bytes,
+              row: row,
+              col: col,
+              offsetX: colOff ~/ emu,
+              offsetY: rowOff ~/ emu,
+              width: cx == null ? null : cx ~/ emu,
+              height: cy == null ? null : cy ~/ emu,
+              description: descr));
+        }
+      case 'from':
+        if (sc.isStart) inFrom = true;
+        if (sc.isEnd) inFrom = false;
+      case 'col' || 'row' || 'colOff' || 'rowOff':
+        if (!inFrom) break;
+        if (sc.isStart) {
+          vFrom = sc.tagEnd;
+        } else if (sc.isEnd) {
+          final v = int.tryParse(sc.textSince(vFrom).trim()) ?? 0;
+          switch (local) {
+            case 'col':
+              col = v;
+            case 'row':
+              row = v;
+            case 'colOff':
+              colOff = v;
+            default:
+              rowOff = v;
+          }
+        }
+      case 'ext':
+        if (sc.opens && cx == null) {
+          cx = int.tryParse(sc.attr('cx') ?? '');
+          cy = int.tryParse(sc.attr('cy') ?? '');
+        }
+      case 'pic':
+        if (sc.isStart) isPic = true;
+      case 'cNvPr':
+        if (sc.opens && isPic) descr = sc.attr('descr');
+      case 'blip':
+        if (sc.opens) embed = sc.attr('r:embed') ?? sc.attrLocal('embed');
+    }
+  }
+}
+
+/// Excel table (`xl/tables/tableN.xml`).
+void _readTable(ZipArchive zip, WorkSheet ws, String path) {
+  final e = zip.find(path);
+  if (e == null) return;
+  final sc = XmlScanner(e.text);
+  SheetTable? t;
+  var filter = false;
+  while (sc.next()) {
+    if (!sc.opens) continue;
+    switch (sc.localName) {
+      case 'table':
+        final ref = sc.attr('ref');
+        if (ref == null) return;
+        t = SheetTable(decodeRange(ref), name: sc.attr('displayName') ?? sc.attr('name'));
+      case 'autoFilter':
+        filter = true;
+      case 'tableStyleInfo':
+        if (t == null) break;
+        t
+          ..style = sc.attr('name') ?? t.style
+          ..showFirstColumn = parseXmlBool(sc.attr('showFirstColumn'))
+          ..showLastColumn = parseXmlBool(sc.attr('showLastColumn'))
+          ..showRowStripes = parseXmlBool(sc.attr('showRowStripes'))
+          ..showColumnStripes = parseXmlBool(sc.attr('showColumnStripes'));
+    }
+  }
+  if (t == null) return;
+  t.showFilterButton = filter;
+  ws.tables.add(t);
 }
 
 num _num(String s) {

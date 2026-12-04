@@ -105,7 +105,7 @@ enum BookType {
         'csv' => csv,
         'txt' || 'tsv' => txt,
         'html' || 'htm' => html,
-        _ => throw ArgumentError('Formato de saída não suportado: $s'),
+        _ => throw ArgumentError('Unsupported output format: $s'),
       };
 
   /// Single-sheet formats (they use [WriteOptions.sheet]).

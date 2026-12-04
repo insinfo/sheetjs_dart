@@ -65,6 +65,8 @@ jobs:
         run: dart run test/ods_edit_test.dart
       - name: Utils and round trips
         run: dart run test/utils_test.dart
+      - name: XLSX styles and sheet features
+        run: dart run test/xlsx_features_test.dart
       - name: SSF
         run: dart run test/ssf_test.dart
       - name: ZIP
