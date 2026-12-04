@@ -1,6 +1,6 @@
-// Benchmark do módulo ZIP/DEFLATE comparado ao zlib do SDK (dart:io).
+// Benchmark of the ZIP/DEFLATE module against the SDK's zlib (dart:io).
 //
-// Uso: dart run tool/bench_zip.dart [arquivo.ods]
+// Usage: dart run tool/bench_zip.dart [file.ods]
 //      dart compile exe tool/bench_zip.dart -o bench.exe && bench.exe
 import 'dart:convert';
 import 'dart:io';
@@ -13,8 +13,8 @@ import '../lib/src/zip/zip.dart';
 const _defaultOds =
     'test/fixtures/amostra.ods';
 
-/// Executa [body] [runs] vezes (após um aquecimento) e devolve o melhor tempo
-/// em milissegundos.
+/// Runs [body] [runs] times (after a warm-up) and returns the best time in
+/// milliseconds.
 double _best(int runs, void Function() body) {
   body();
   var best = double.infinity;
@@ -32,8 +32,9 @@ String _mbs(int bytes, double ms) =>
 
 String _ms(double ms) => '${ms.toStringAsFixed(1).padLeft(8)} ms';
 
-/// Texto XML sintético (~[size] bytes) com valores variados, menos
-/// repetitivo que o content.xml real.
+/// Synthetic XML text (~[size] bytes) with varied values, less repetitive
+/// than the real content.xml. The words are kept in Portuguese (with accents)
+/// so the text also exercises non-ASCII UTF-8.
 Uint8List _syntheticXml(int size) {
   final r = Random(42);
   const words = [
@@ -99,7 +100,7 @@ void _benchInflate(String label, Uint8List raw, int size, int runs) {
   stdout.writeln('inflate $label (${raw.length} -> $size bytes)');
   stdout.writeln(
       '  sheetjs_dart (expectedSize) ${_ms(tMine)} ${_mbs(size, tMine)}');
-  stdout.writeln('  sheetjs_dart (sem tamanho)  ${_ms(tMineNoSize)} '
+  stdout.writeln('  sheetjs_dart (no size)      ${_ms(tMineNoSize)} '
       '${_mbs(size, tMineNoSize)}');
   stdout.writeln(
       '  zlib (dart:io)              ${_ms(tSdk)} ${_mbs(size, tSdk)}');
@@ -114,13 +115,13 @@ void _benchDeflate(String label, Uint8List data, List<int> levels, int runs) {
     final tMine = _best(runs, () => mine = deflateRaw(data, level: level));
     final tSdk = _best(runs, () => ref = sdk.encode(data));
     final ratio = (mine.length / ref.length - 1) * 100;
-    stdout.writeln('  nível $level: sheetjs_dart ${_ms(tMine)} '
+    stdout.writeln('  level $level: sheetjs_dart ${_ms(tMine)} '
         '${_mbs(data.length, tMine)} ${mine.length.toString().padLeft(9)} B | '
         'zlib ${_ms(tSdk)} ${_mbs(data.length, tSdk)} '
         '${ref.length.toString().padLeft(9)} B | '
-        'tamanho ${ratio >= 0 ? '+' : ''}${ratio.toStringAsFixed(2)}%');
+        'size ${ratio >= 0 ? '+' : ''}${ratio.toStringAsFixed(2)}%');
     if (!_same(inflateRaw(mine, expectedSize: data.length), data)) {
-      stdout.writeln('  ERRO: ida e volta falhou no nível $level');
+      stdout.writeln('  ERROR: round trip failed at level $level');
     }
   }
 }
@@ -143,20 +144,20 @@ void main(List<String> args) {
   for (final e in archive.entries) {
     total += e.content.length;
   }
-  stdout.writeln('ZipArchive.decode + content de todas as entradas: '
+  stdout.writeln('ZipArchive.decode + content of all entries: '
       '${swZip.elapsedMilliseconds} ms ($total bytes)');
 
   final entry = archive.find('content.xml')!;
   final xml = entry.content;
   final raw = entry.rawData;
-  _benchInflate('content.xml do ODS', raw, xml.length, 10);
-  _benchDeflate('content.xml do ODS', xml, [1, 6, 9], 3);
+  _benchInflate('ODS content.xml', raw, xml.length, 10);
+  _benchDeflate('ODS content.xml', xml, [1, 6, 9], 3);
 
   final synth = _syntheticXml(20 * 1024 * 1024);
   final synthZ =
       Uint8List.fromList(ZLibCodec(raw: true, level: 6).encode(synth));
-  _benchInflate('XML sintético 20 MB', synthZ, synth.length, 5);
-  _benchDeflate('XML sintético 20 MB', synth, [1, 6, 9], 2);
+  _benchInflate('synthetic XML 20 MB', synthZ, synth.length, 5);
+  _benchDeflate('synthetic XML 20 MB', synth, [1, 6, 9], 2);
 
   final swCrc = Stopwatch()..start();
   var c = 0;
@@ -164,6 +165,6 @@ void main(List<String> args) {
     c ^= crc32(synth);
   }
   final crcMs = swCrc.elapsedMicroseconds / 1000 / 5;
-  stdout.writeln('crc32 XML sintético: ${_ms(crcMs)} '
+  stdout.writeln('crc32 synthetic XML: ${_ms(crcMs)} '
       '${_mbs(synth.length, crcMs)} (${c.toRadixString(16)})');
 }

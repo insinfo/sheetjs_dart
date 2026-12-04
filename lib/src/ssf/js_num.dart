@@ -35,7 +35,7 @@ bool isInt32(double x) =>
 int toInt32(double x) {
   if (!x.isFinite) return 0;
   if (x >= -2147483648.0 && x <= 2147483647.0) return x.truncate();
-  // Redução módulo 2^32 (só ocorre em entradas absurdas).
+  // Reduction modulo 2^32 (only happens on absurd inputs).
   final t = x.truncateToDouble();
   var m = t - (t / 4294967296.0).floorToDouble() * 4294967296.0;
   if (m >= 2147483648.0) m -= 4294967296.0;
@@ -51,7 +51,7 @@ int toInt32(double x) {
 /// exactly the shortest form JS prints. Otherwise it falls back to the native
 /// conversion (identical to V8's).
 String jsNumToString(double x) {
-  if (x == 0) return '0'; // cobre -0
+  if (x == 0) return '0'; // covers -0
   if (x > -9007199254740992.0 && x < 9007199254740992.0) {
     if (x == x.truncateToDouble()) return x.toInt().toString();
     final s = _fastDecimal(x);
@@ -64,7 +64,7 @@ String jsNumToString(double x) {
 String jsNumToStringSlow(double x) {
   if (x == 0) return '0';
   final s = x.toString();
-  // No VM, doubles inteiros saem com ".0" (ex.: 1e20 → "100000000000000000000.0").
+  // On the VM, integral doubles print with ".0" (e.g. 1e20 → "100000000000000000000.0").
   if (s.length > 2 &&
       s.codeUnitAt(s.length - 1) == 0x30 &&
       s.codeUnitAt(s.length - 2) == 0x2E) {
@@ -76,8 +76,8 @@ String jsNumToStringSlow(double x) {
 /// Short decimal form of a non-integer x with 1e-6 <= |x| < 2^53, or null.
 String? _fastDecimal(double x) {
   final ax = x < 0 ? -x : x;
-  if (ax < 1e-6) return null; // o JS usaria notação exponencial
-  // p·ulp(ax) <= 0.25 garante unicidade e arredondamento correto de n.
+  if (ax < 1e-6) return null; // JS would use exponential notation
+  // p·ulp(ax) <= 0.25 guarantees n is unique and correctly rounded.
   final lim = 0.25 / (ax * 2.220446049250313e-16);
   var p = 1.0;
   for (var d = 1; d <= 17; d++) {
@@ -131,8 +131,8 @@ double roundScaledExact(double ax, int k) {
   if (!(p < 4503599627370496.0)) return -1;
   final err = _twoProdErr(ax, m, p);
   final f = p.floorToDouble();
-  final fp = p - f; // exato
-  // ax·10^k = f + fp + err (exato); fp - 0.5 e fp + 0.5 também são exatos.
+  final fp = p - f; // exact
+  // ax·10^k = f + fp + err (exact); fp - 0.5 and fp + 0.5 are exact too.
   if (fp - 0.5 >= -err) return f + 1;
   if (fp + 0.5 < -err) return f - 1;
   return f;
@@ -196,7 +196,7 @@ double? _normalizeFast(double v) {
     e = -1;
   }
   for (var tries = 0; tries < 8; tries++) {
-    if (e < -6) return null; // toPrecision usaria expoente
+    if (e < -6) return null; // toPrecision would use an exponent
     final k = 15 - e; // v·10^k ∈ [1e15, 1e16)
     final m = _pow10[k];
     final p = v * m;
@@ -204,19 +204,19 @@ double? _normalizeFast(double v) {
     final big = p.floorToDouble(); // P
     final fp = p - big;
     final adj = (fp - 0.5 >= -err) ? 1 : ((fp + 0.5 < -err) ? -1 : 0);
-    // n16 = P + adj (pode não caber exato em double; tratamos à parte)
+    // n16 = P + adj (may not fit exactly in a double; handled separately)
     if (big > 1e16 || (big == 1e16 && adj >= 0)) {
-      // "vai-um" para 10^(e+1): o texto vira 1000...0
+      // carry into 10^(e+1): the text becomes 1000...0
       final ne = e + 1;
       return ne >= 0 ? _pow10[ne] : 1 / _pow10[-ne];
     }
     if (big + adj < 1e15) {
-      // e estimado alto demais (só para v < 1)
+      // e estimated too high (only for v < 1)
       if (v >= 1) return null;
       e--;
       continue;
     }
-    final drop = e >= 0 ? 1 : -e; // algarismos cortados pelo slice
+    final drop = e >= 0 ? 1 : -e; // digits cut off by the slice
     final dd = _pow10[drop];
     var a = (big / dd).floorToDouble();
     var b = big - a * dd;
@@ -247,7 +247,7 @@ double jsNormalizeXlSlow(double v) {
     m = m.contains('.')
         ? jsSubstr(m, 0, m.startsWith('0.') ? 17 : 16)
         : jsSubstr(m, 0, 15) + ('0' * (m.length - 15 > 0 ? m.length - 15 : 0));
-    // O JS devolve string aqui; o uso posterior converte com ToNumber.
+    // JS returns a string here; the caller later converts it with ToNumber.
     return jsStringToNumber(m + s.substring(ei));
   }
   final n = s.contains('.')
@@ -299,7 +299,7 @@ String jsToFixed(double x, num fractionDigits) {
   }
   if (!x.isFinite) return jsNumToString(x);
   if (x.abs() >= 1e21) return jsNumToString(x);
-  if (x == 0) x = 0.0; // JS não imprime o sinal de -0
+  if (x == 0) x = 0.0; // JS does not print the sign of -0
   final fi = f.toInt();
   if (fi <= 20) return x.toStringAsFixed(fi);
   return _exactFixed(x, fi);
@@ -332,14 +332,14 @@ String jsToExponential(double x, num fractionDigits) {
 }
 
 // ---------------------------------------------------------------------------
-// Conversões exatas (BigInt) para quantidades de dígitos fora da faixa do Dart.
-// Regra do ECMAScript: em empate, escolhe-se o maior n (meio para cima).
+// Exact (BigInt) conversions for digit counts outside Dart's range.
+// ECMAScript rule: on a tie, the larger n is chosen (round half up).
 // ---------------------------------------------------------------------------
 
 final ByteData _bd = ByteData(8);
 
-// Acesso rápido às palavras de 32 bits de um double (views sobre o mesmo
-// buffer; a ordem dos bytes é detectada uma vez).
+// Fast access to the 32-bit words of a double (views over the same buffer;
+// the byte order is detected once).
 final Float64List _f64 = Float64List(1);
 final Uint32List _u32 = Uint32List.view(_f64.buffer);
 final int _hiIdx = () {
@@ -455,7 +455,7 @@ String _exactPrecision(double x, int p, bool forceExp) {
 }
 
 // ---------------------------------------------------------------------------
-// Math.log (fdlibm e_log.c, idêntico ao base::ieee754::log do V8)
+// Math.log (fdlibm e_log.c, identical to V8's base::ieee754::log)
 // ---------------------------------------------------------------------------
 
 const double _ln2Hi = 6.93147180369123816490e-01;
@@ -511,7 +511,7 @@ double _fdlibmLog(double x) {
     if (((hx & 0x7fffffff) | lx) == 0) return double.negativeInfinity;
     if (hx < 0) return double.nan;
     k -= 54;
-    x *= _two54; // subnormal: escala para cima
+    x *= _two54; // subnormal: scale up
     f64[0] = x;
     hx = u32[hiI].toSigned(32);
   }
@@ -519,7 +519,7 @@ double _fdlibmLog(double x) {
   k += (hx >> 20) - 1023;
   hx &= 0x000fffff;
   var i = (hx + 0x95f64) & 0x100000;
-  // normaliza x ou x/2
+  // normalize x or x/2
   f64[0] = x;
   u32[hiI] = hx | (i ^ 0x3ff00000);
   x = f64[0];
@@ -669,7 +669,7 @@ double jsStringToNumber(String s) {
     if (t.endsWith('Infinity')) {
       return t.startsWith('-') ? double.negativeInfinity : double.infinity;
     }
-    // Normaliza "1." e ".5" para o double.parse do Dart.
+    // Normalize "1." and ".5" for Dart's double.parse.
     var u = t;
     final eIdx = u.indexOf(RegExp('[eE]'));
     var mant = eIdx < 0 ? u : u.substring(0, eIdx);

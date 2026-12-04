@@ -1,6 +1,6 @@
-// Gera a referência do SheetJS original para comparar com o port.
-// Uso: TZ=UTC node tool/ref_sheetjs.js <xlsx.full.min.js> <arquivo> <saida.json> [opcoes-json]
-// Grava, por planilha: !ref, !merges, células (t, v, w, f, F, z, l) e sheet_to_csv.
+// Generates the reference from the original SheetJS to compare against the port.
+// Usage: TZ=UTC node tool/ref_sheetjs.js <xlsx.full.min.js> <file> <output.json> [options-json]
+// Writes, per sheet: !ref, !merges, cells (t, v, w, f, F, z, l) and sheet_to_csv.
 const fs = require('fs');
 const [, , lib, file, out, optsJson] = process.argv;
 const XLSX = require(lib);

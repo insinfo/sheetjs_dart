@@ -175,7 +175,7 @@ class OdsCell {
   int get rowsSpanned => int.tryParse(element.getAttr('table:number-rows-spanned') ?? '') ?? 1;
 
   @override
-  String toString() => 'OdsCell(${valueType ?? 'vazia'}: $text)';
+  String toString() => 'OdsCell(${valueType ?? 'empty'}: $text)';
 }
 
 /// Text of the `<text:p>` elements of a cell: `text:s`, `text:tab` and
@@ -192,7 +192,7 @@ String _cellText(XmlElement cell) {
   return out.toString();
 }
 
-// Marcadores (área de uso privado) para o que não sofre normalização.
+// Markers (private use area) for content that is not normalized.
 const int _mSpace = 0xE000, _mTab = 0xE001, _mBreak = 0xE002;
 
 /// Text of a `text:p` with the same rules as the reader (`parse_text_p`):
@@ -280,7 +280,7 @@ class OdsSheet {
   String get name => table.getAttr('table:name') ?? '';
   set name(String v) {
     if (doc.sheets.any((s) => s != this && s.name == v)) {
-      throw ArgumentError('Já existe uma planilha chamada "$v"');
+      throw ArgumentError('A sheet named "$v" already exists');
     }
     table.setAttr('table:name', v);
   }
@@ -330,11 +330,11 @@ class OdsSheet {
 
   /// Row [r], isolated into its own element (creating rows if missing).
   XmlElement _rowFor(int r) {
-    if (r < 0 || r >= _maxRows) throw RangeError('linha fora do limite: ${r + 1}');
+    if (r < 0 || r >= _maxRows) throw RangeError('row out of bounds: ${r + 1}');
     final idx = _rows;
     final k = idx.find(r);
     if (k < 0) {
-      // faltam linhas: completa com uma linha vazia repetida e a linha nova
+      // rows are missing: pad with a repeated empty row and the new row
       final total = idx.total;
       final parent = idx.runs.isEmpty ? table : idx.runs.last.el.parent!;
       var at = idx.runs.isEmpty ? _insertPointForRows() : parent.children.indexOf(idx.runs.last.el) + 1;
@@ -352,8 +352,8 @@ class OdsSheet {
     final run = idx.runs[k];
     if (run.repeat == 1) return run.el;
     final el = idx.isolate(k, r, _rowRepeat);
-    // as cópias novas montam o próprio índice de células; a original muda de
-    // repetição, mas as células são as mesmas.
+    // the new copies build their own cell index; the original changes its
+    // repeat count, but the cells stay the same.
     return el;
   }
 
@@ -362,7 +362,7 @@ class OdsSheet {
     for (var i = 0; i < table.children.length; i++) {
       final c = table.children[i];
       if (c is XmlElement && (c.name == 'table:named-expressions' || c.name == 'table:shapes')) {
-        // as linhas vêm antes destes
+        // rows come before these
         if (c.name == 'table:named-expressions') return i;
       }
     }
@@ -371,7 +371,7 @@ class OdsSheet {
 
   /// Element of cell ([r], [c]) isolated, creating whatever is missing.
   XmlElement _cellFor(int r, int c) {
-    if (c < 0 || c >= _maxCols) throw RangeError('coluna fora do limite: ${c + 1}');
+    if (c < 0 || c >= _maxCols) throw RangeError('column out of bounds: ${c + 1}');
     final row = _rowFor(r);
     final idx = _cells(row);
     final k = idx.find(c);
@@ -432,7 +432,7 @@ class OdsSheet {
   OdsCell setValueAt(int r, int c, Object? value, {String? styleName, bool keepFormula = false}) {
     final el = _cellFor(r, c);
     if (el.name == 'table:covered-table-cell') {
-      throw StateError('A célula ${encodeCellRC(r, c)} está coberta por uma mesclagem');
+      throw StateError('Cell ${encodeCellRC(r, c)} is covered by a merge');
     }
     if (styleName != null) el.setAttr('table:style-name', styleName);
     _writeValue(el, value, keepFormula: keepFormula);
@@ -447,7 +447,7 @@ class OdsSheet {
     final a = decodeCell(a1);
     final el = _cellFor(a.r, a.c);
     if (el.name == 'table:covered-table-cell') {
-      throw StateError('A célula $a1 está coberta por uma mesclagem');
+      throw StateError('Cell $a1 is covered by a merge');
     }
     if (styleName != null) el.setAttr('table:style-name', styleName);
     _writeValue(el, cachedValue);
@@ -536,7 +536,7 @@ class OdsSheet {
     final idx = _rows;
     if (at >= idx.total) return;
     final end = at + count > idx.total ? idx.total : at + count;
-    // isola o começo e o fim do intervalo
+    // isolate the start and end of the range
     _rowFor(at);
     if (end < idx.total) _rowFor(end);
     final ri = _rows;
@@ -610,7 +610,7 @@ class OdsSheet {
       for (var c = a.c; c < a.c + cs; c++) {
         final el = _peek(r, c);
         if (el != null && el.name == 'table:covered-table-cell') {
-          // isola antes de renomear, para não afetar a faixa repetida inteira
+          // isolate before renaming, so the whole repeated run is not affected
           _cellFor(r, c).name = 'table:table-cell';
         }
       }
@@ -681,7 +681,7 @@ class OdsSheet {
       el.removeAttr(a);
     }
     if (!keepFormula) el.removeAttr('table:formula');
-    // remove parágrafos e hiperlinks antigos; mantém anotações e desenhos
+    // remove old paragraphs and hyperlinks; keep annotations and drawings
     el.children.removeWhere((n) => n is XmlElement && n.name == 'text:p');
     el.children.removeWhere((n) => n is XmlText);
 
@@ -708,7 +708,7 @@ class OdsSheet {
     }
 
     if (v == null) {
-      // vazia
+      // empty
     } else if (v is num) {
       if (!v.isFinite) {
         type('string');
@@ -886,7 +886,7 @@ class OdsDocument {
   OdsDocument._(this._zip, this.content, this._numberStyles) {
     final body = content.root.firstNamed('office:body');
     final ss = body?.firstNamed('office:spreadsheet');
-    if (ss == null) throw const FormatException('O documento não é uma planilha ODS');
+    if (ss == null) throw const FormatException('The document is not an ODS spreadsheet');
     _spreadsheet = ss;
     _hasCalcext = content.root.getAttr('xmlns:calcext') != null;
     for (final t in ss.elementsNamed('table:table')) {
@@ -900,10 +900,10 @@ class OdsDocument {
     final zip = ZipArchive.decode(bytes);
     final mime = zip.find('mimetype');
     if (mime != null && !mime.text.contains('opendocument.spreadsheet')) {
-      throw FormatException('Não é uma planilha ODS: ${mime.text}');
+      throw FormatException('Not an ODS spreadsheet: ${mime.text}');
     }
     final c = zip.find('content.xml');
-    if (c == null) throw const FormatException('ODS sem content.xml');
+    if (c == null) throw const FormatException('ODS without content.xml');
     final xml = c.text;
     final nfm = <String, String>{};
     final styles = zip.find('styles.xml');
@@ -961,7 +961,7 @@ class OdsDocument {
 
   /// Appends an empty sheet (at the end or at [index]).
   OdsSheet addSheet(String name, {int? index}) {
-    if (sheet(name) != null) throw ArgumentError('Já existe uma planilha chamada "$name"');
+    if (sheet(name) != null) throw ArgumentError('A sheet named "$name" already exists');
     final t = XmlElement('table:table', attributes: {'table:name': name});
     final ta = _tableStyleName();
     if (ta != null) t.setAttr('table:style-name', ta);
@@ -993,8 +993,8 @@ class OdsDocument {
   /// Removes the sheet (by name or index).
   void removeSheet(Object nameOrIndex) {
     final s = sheet(nameOrIndex);
-    if (s == null) throw ArgumentError('Planilha não encontrada: $nameOrIndex');
-    if (sheets.length == 1) throw StateError('O documento precisa de ao menos uma planilha');
+    if (s == null) throw ArgumentError('Sheet not found: $nameOrIndex');
+    if (sheets.length == 1) throw StateError('The document needs at least one sheet');
     _spreadsheet.children.remove(s.table);
     sheets.remove(s);
   }

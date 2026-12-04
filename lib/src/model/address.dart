@@ -72,7 +72,7 @@ class CellRange {
 final List<String> _colCache = List<String>.generate(1024, _encodeColSlow);
 
 String _encodeColSlow(int col) {
-  if (col < 0) throw RangeError('coluna inválida: $col');
+  if (col < 0) throw RangeError('invalid column: $col');
   final codes = <int>[];
   for (var c = col + 1; c > 0; c = (c - 1) ~/ 26) {
     codes.add(65 + (c - 1) % 26);
@@ -205,12 +205,12 @@ CellRange toRange(Object ref) {
   if (ref is CellRange) return ref;
   if (ref is CellAddress) return CellRange(ref.copy(), ref.copy());
   if (ref is String) return decodeRange(ref);
-  throw ArgumentError('intervalo inválido: $ref');
+  throw ArgumentError('invalid range: $ref');
 }
 
 /// Accepts a `String` (`"B3"`) or a [CellAddress].
 CellAddress toAddress(Object ref) {
   if (ref is CellAddress) return ref;
   if (ref is String) return decodeCell(ref);
-  throw ArgumentError('endereço inválido: $ref');
+  throw ArgumentError('invalid address: $ref');
 }

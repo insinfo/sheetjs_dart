@@ -134,7 +134,7 @@ class XmlScanner {
       }
       nameStart = j;
       localStart = j;
-      // nome
+      // name
       while (j < n) {
         final c = s.codeUnitAt(j);
         if (c == 32 || c == 62 || c == 47 || c == 9 || c == 10 || c == 13) break;
@@ -142,7 +142,7 @@ class XmlScanner {
         j++;
       }
       nameEnd = j;
-      // fim da tag, respeitando aspas
+      // end of the tag, honoring quotes
       while (j < n) {
         final c = s.codeUnitAt(j);
         if (c == 62) break;
@@ -153,7 +153,7 @@ class XmlScanner {
         }
         j++;
       }
-      if (j >= n) throw FormatException('Tag XML sem fim', s, lt);
+      if (j >= n) throw FormatException('Unterminated XML tag', s, lt);
       if (kind == XmlTokenKind.start && s.codeUnitAt(j - 1) == 47) {
         kind = XmlTokenKind.empty;
         _attrEnd = j - 1;

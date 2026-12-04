@@ -157,7 +157,7 @@ DateTime? fuzzyDate(String s) {
     return _utc(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), int.parse(m[4]!), int.parse(m[5]!),
         m[6] == null ? 0 : int.parse(m[6]!.substring(1)), frac);
   }
-  // o SheetJS recusa qualquer texto com caracteres além de dígitos e -:,/\ espaço
+  // SheetJS rejects any text with characters other than digits, -:,/\ and space
   if (RegExp(r'[^-0-9:,/\\ ]').hasMatch(s)) return null;
   final t = lnos;
   int y, mo, d;

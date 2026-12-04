@@ -1,6 +1,6 @@
 part of 'ssf.dart';
 
-// Tabelas do SSF (bits/10_ssf.js e bits/11_ssfutils.js do SheetJS 0.20.3).
+// SSF tables (bits/10_ssf.js and bits/11_ssfutils.js from SheetJS 0.20.3).
 
 const List<List<String>> _days = [
   ['Sun', 'Sunday'],

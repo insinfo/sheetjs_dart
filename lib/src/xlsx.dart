@@ -42,7 +42,7 @@ abstract final class XLSX {
       return _zipFormat(zip);
     }
     if (bytes.length >= 8 && bytes[0] == 0xD0 && bytes[1] == 0xCF && bytes[2] == 0x11 && bytes[3] == 0xE0) {
-      return null; // CFB: XLS binário ou XLSX criptografado
+      return null; // CFB: binary XLS or encrypted XLSX
     }
     return _textFormat(utf8DecodeBom(bytes.length > 4096 ? Uint8List.sublistView(bytes, 0, 4096) : bytes));
   }
@@ -84,14 +84,14 @@ abstract final class XLSX {
         case InputFormat.xlsx:
           return parseXlsx(zip, opts);
         default:
-          throw const FormatException('ZIP não reconhecido como XLSX nem ODS');
+          throw const FormatException('ZIP recognized as neither XLSX nor ODS');
       }
     }
     if (bytes.length >= 8 && bytes[0] == 0xD0 && bytes[1] == 0xCF && bytes[2] == 0x11 && bytes[3] == 0xE0) {
-      throw UnsupportedError('Arquivo CFB (XLS binário ou XLSX protegido por senha) não é suportado');
+      throw UnsupportedError('CFB files (binary XLS or password-protected XLSX) are not supported');
     }
     if (bytes.length >= 4 && bytes[0] == 0x09 && bytes[1] == 0x08) {
-      throw UnsupportedError('Arquivo BIFF (XLS antigo) não é suportado');
+      throw UnsupportedError('BIFF files (legacy XLS) are not supported');
     }
     return _readText(utf8DecodeBom(bytes), opts);
   }
@@ -113,9 +113,9 @@ abstract final class XLSX {
   }
 
   static WorkSheet _pickSheet(WorkBook wb, Object? sheet) {
-    if (wb.sheetNames.isEmpty) throw StateError('A pasta não tem planilhas');
+    if (wb.sheetNames.isEmpty) throw StateError('The workbook has no sheets');
     final ws = sheet == null ? wb.sheet(0) : wb.sheet(sheet);
-    if (ws == null) throw ArgumentError('Planilha não encontrada: $sheet');
+    if (ws == null) throw ArgumentError('Sheet not found: $sheet');
     return ws;
   }
 
@@ -155,7 +155,7 @@ abstract final class XLSX {
       case BookType.fods:
         return writeOdsContent(wb, fods: true);
       default:
-        throw ArgumentError('${opts.bookType.name} é binário; use XLSX.write');
+        throw ArgumentError('${opts.bookType.name} is binary; use XLSX.write');
     }
   }
 }

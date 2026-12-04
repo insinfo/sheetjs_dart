@@ -17,16 +17,16 @@ const bool _web = identical(0, 0.0);
 /// bits. On the VM (64-bit integers) it can hold up to 56 bits; on the web, 32.
 const int _fillLimit = _web ? 24 : 48;
 
-// Layout de uma entrada de tabela (inteiro não negativo de 31 bits):
-//   bits 0..3   quantidade de bits consumidos neste nível (0 = código inválido)
-//   bits 4..7   bits extras (comprimento/distância) ou largura da subtabela
-//   bits 8..10  tipo da entrada
-//   bits 16..30 valor: literal, base do comprimento/distância ou deslocamento
-//               da subtabela
-const int _kLit = 0x100; // literal (ou símbolo da tabela de code lengths)
-const int _kLen = 0x200; // comprimento (tabela lit/len) ou distância
-const int _kEob = 0x300; // fim de bloco
-const int _kLink = 0x400; // aponta para uma subtabela
+// Layout of a table entry (non-negative 31-bit integer):
+//   bits 0..3   number of bits consumed at this level (0 = invalid code)
+//   bits 4..7   extra bits (length/distance) or subtable width
+//   bits 8..10  entry type
+//   bits 16..30 value: literal, length/distance base or subtable
+//               offset
+const int _kLit = 0x100; // literal (or code-length table symbol)
+const int _kLen = 0x200; // length (lit/len table) or distance
+const int _kEob = 0x300; // end of block
+const int _kLink = 0x400; // points to a subtable
 const int _kMask = 0x700;
 
 const int _litRootBits = 10;
@@ -96,10 +96,10 @@ int _symEntry(int kind, int sym) {
     if (sym < 256) return (sym << 16) | _kLit;
     if (sym == 256) return _kEob;
     final i = sym - 257;
-    if (i >= 29) return -1; // 286 e 287 não existem
+    if (i >= 29) return -1; // 286 and 287 do not exist
     return (_lenBase[i] << 16) | _kLen | (_lenExtra[i] << 4);
   } else if (kind == _tabDist) {
-    if (sym >= 30) return -1; // 30 e 31 não existem
+    if (sym >= 30) return -1; // 30 and 31 do not exist
     return (_distBase[sym] << 16) | _kLen | (_distExtra[sym] << 4);
   }
   return (sym << 16) | _kLit;
@@ -123,10 +123,10 @@ Int32List _buildTable(Uint8List lens, int off, int n, int rootBits, int kind) {
     left = (left << 1) - count[len];
     if (left < 0) {
       throw const FormatException(
-          'Dados DEFLATE inválidos: código Huffman sobre-inscrito');
+          'Invalid DEFLATE data: over-subscribed Huffman code');
     }
   }
-  // Primeiro código canônico de cada comprimento.
+  // First canonical code of each length.
   final next = Int32List(16);
   var code = 0;
   for (var len = 1; len < 16; len++) {
@@ -135,8 +135,8 @@ Int32List _buildTable(Uint8List lens, int off, int n, int rootBits, int kind) {
   }
   final rootSize = 1 << rootBits;
   final rootMask = rootSize - 1;
-  // Códigos invertidos (o DEFLATE lê os códigos Huffman do bit mais alto para
-  // o mais baixo, mas o buffer de bits é LSB-first).
+  // Bit-reversed codes (DEFLATE reads Huffman codes from the highest bit to
+  // the lowest, but the bit buffer is LSB-first).
   final rev = Int32List(n);
   for (var i = 0; i < n; i++) {
     final l = lens[off + i];
@@ -176,7 +176,7 @@ Int32List _buildTable(Uint8List lens, int off, int n, int rootBits, int kind) {
     final l = lens[off + i];
     if (l == 0) continue;
     final se = _symEntry(kind, i);
-    if (se < 0) continue; // símbolo inexistente: fica inválido (0)
+    if (se < 0) continue; // nonexistent symbol: left invalid (0)
     final r = rev[i];
     if (l <= rootBits) {
       final e = se | l;
@@ -224,7 +224,7 @@ Int32List _fixedDist() {
 }
 
 FormatException _truncated() =>
-    const FormatException('Dados DEFLATE truncados');
+    const FormatException('Truncated DEFLATE data');
 
 Uint8List _grow(Uint8List out, int used, int need) {
   var cap = out.length * 2;
@@ -254,12 +254,12 @@ Uint8List inflateRaw(Uint8List data,
   var out = Uint8List(cap);
   var op = 0;
   var ip = start;
-  var bb = 0; // buffer de bits (LSB primeiro)
-  var bc = 0; // quantidade de bits válidos em bb
+  var bb = 0; // bit buffer (LSB first)
+  var bc = 0; // number of valid bits in bb
   var last = 0;
 
   do {
-    // Cabeçalho do bloco: BFINAL (1 bit) e BTYPE (2 bits).
+    // Block header: BFINAL (1 bit) and BTYPE (2 bits).
     if (bc < 3) {
       while (bc <= _fillLimit) {
         if (ip < inEnd) {
@@ -281,8 +281,8 @@ Uint8List inflateRaw(Uint8List data,
     int lbits;
     int dbits;
     if (type == 0) {
-      // Bloco stored: descarta até o limite de byte e devolve os bytes
-      // inteiros que já estavam no buffer.
+      // Stored block: discard up to the byte boundary and give back the whole
+      // bytes that were already in the buffer.
       final drop = bc & 7;
       bb >>>= drop;
       bc -= drop;
@@ -295,7 +295,7 @@ Uint8List inflateRaw(Uint8List data,
       ip += 4;
       if (len != (~nlen & 0xffff)) {
         throw const FormatException(
-            'Dados DEFLATE inválidos: tamanho de bloco stored inconsistente');
+            'Invalid DEFLATE data: inconsistent stored block length');
       }
       if (ip + len > inEnd) throw _truncated();
       if (op + len > cap) {
@@ -330,7 +330,7 @@ Uint8List inflateRaw(Uint8List data,
       bc -= 14;
       if (hlit > 286 || hdist > 30) {
         throw const FormatException(
-            'Dados DEFLATE inválidos: quantidade de códigos excessiva');
+            'Invalid DEFLATE data: too many codes');
       }
       final clens = Uint8List(19);
       for (var i = 0; i < hclen; i++) {
@@ -369,7 +369,7 @@ Uint8List inflateRaw(Uint8List data,
         final n = e & 15;
         if (n == 0) {
           throw const FormatException(
-              'Dados DEFLATE inválidos: código de comprimento inválido');
+              'Invalid DEFLATE data: invalid length code');
         }
         bb >>>= n;
         bc -= n;
@@ -383,7 +383,7 @@ Uint8List inflateRaw(Uint8List data,
         if (sym == 16) {
           if (i == 0) {
             throw const FormatException(
-                'Dados DEFLATE inválidos: repetição sem comprimento anterior');
+                'Invalid DEFLATE data: repeat with no previous length');
           }
           val = lens[i - 1];
           rep = 3 + (bb & 3);
@@ -400,7 +400,7 @@ Uint8List inflateRaw(Uint8List data,
         }
         if (i + rep > total) {
           throw const FormatException(
-              'Dados DEFLATE inválidos: repetição além do fim');
+              'Invalid DEFLATE data: repeat past the end');
         }
         while (rep-- > 0) {
           lens[i++] = val;
@@ -408,17 +408,17 @@ Uint8List inflateRaw(Uint8List data,
       }
       if (lens[256] == 0) {
         throw const FormatException(
-            'Dados DEFLATE inválidos: bloco sem código de fim');
+            'Invalid DEFLATE data: block without end-of-block code');
       }
       lt = _buildTable(lens, 0, hlit, _litRootBits, _tabLit);
       lbits = _litRootBits;
       dt = _buildTable(lens, hlit, hdist, _distRootBits, _tabDist);
       dbits = _distRootBits;
     } else {
-      throw const FormatException('Dados DEFLATE inválidos: tipo de bloco 3');
+      throw const FormatException('Invalid DEFLATE data: block type 3');
     }
 
-    // Laço quente de decodificação dos símbolos do bloco.
+    // Hot loop decoding the block's symbols.
     final lmask = (1 << lbits) - 1;
     final dmask = (1 << dbits) - 1;
     while (true) {
@@ -481,7 +481,7 @@ Uint8List inflateRaw(Uint8List data,
         }
         if ((e & _kMask) != _kLen) {
           throw const FormatException(
-              'Dados DEFLATE inválidos: código de distância inválido');
+              'Invalid DEFLATE data: invalid distance code');
         }
         bb >>>= n;
         bc -= n;
@@ -505,7 +505,7 @@ Uint8List inflateRaw(Uint8List data,
         }
         if (dist > op) {
           throw const FormatException(
-              'Dados DEFLATE inválidos: distância antes do início da saída');
+              'Invalid DEFLATE data: distance before the start of the output');
         }
         final stop = op + len;
         if (stop > cap) {
@@ -525,11 +525,11 @@ Uint8List inflateRaw(Uint8List data,
       }
       if (k == _kEob) break;
       throw const FormatException(
-          'Dados DEFLATE inválidos: código literal/comprimento inválido');
+          'Invalid DEFLATE data: invalid literal/length code');
     }
   } while (last == 0);
 
-  // Bits efetivamente consumidos não podem passar do fim da entrada.
+  // Bits actually consumed cannot go past the end of the input.
   if ((ip - inEnd) * 8 > bc) throw _truncated();
   if (op == out.length) return out;
   return out.sublist(0, op);

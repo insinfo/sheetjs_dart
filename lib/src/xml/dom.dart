@@ -274,11 +274,11 @@ class XmlDocument {
           }
           if (sc.kind == XmlTokenKind.start) stack.add(el);
         case XmlTokenKind.end:
-          if (stack.isEmpty) throw FormatException('Fechamento sem abertura: ${sc.name}');
+          if (stack.isEmpty) throw FormatException('Closing tag without opening tag: ${sc.name}');
           stack.removeLast();
       }
     }
-    if (root == null) throw const FormatException('XML sem elemento raiz');
+    if (root == null) throw const FormatException('XML without a root element');
     return XmlDocument(root, prolog: prolog, epilog: epilog);
   }
 

@@ -219,8 +219,8 @@ void _huffLengths(Int32List freq, int n, int maxBits, Uint8List lens) {
     final l = a[i];
     numCodes[l < 63 ? l : 63]++;
   }
-  // Limita o comprimento máximo mantendo a desigualdade de Kraft
-  // (tdefl_huffman_enforce_max_code_size do miniz).
+  // Caps the maximum length while preserving the Kraft inequality
+  // (miniz's tdefl_huffman_enforce_max_code_size).
   for (var i = maxBits + 1; i < 64; i++) {
     numCodes[maxBits] += numCodes[i];
     numCodes[i] = 0;
@@ -240,8 +240,8 @@ void _huffLengths(Int32List freq, int n, int maxBits, Uint8List lens) {
     }
     total--;
   }
-  // Os símbolos mais frequentes (fim da lista ordenada) recebem os códigos
-  // mais curtos.
+  // The most frequent symbols (end of the sorted list) get the shortest
+  // codes.
   var j = m;
   for (var len = 1; len <= maxBits; len++) {
     for (var k = numCodes[len]; k > 0; k--) {
@@ -300,20 +300,20 @@ class _Deflater {
   final int n;
   final _Tables t = _tables;
 
-  // Saída e buffer de bits.
+  // Output and bit buffer.
   Uint8List out;
   int o = 0;
   int bb = 0;
   int bc = 0;
 
-  // Símbolos do bloco atual: em `sLL` o literal ou `len - 3`; em `sD` a
-  // distância (0 para literais).
+  // Symbols of the current block: `sLL` holds the literal or `len - 3`; `sD`
+  // the distance (0 for literals).
   final Uint8List sLL = Uint8List(_symBufSize + 2);
   final Uint16List sD = Uint16List(_symBufSize + 2);
   final Int32List lFreq = Int32List(_lCodes);
   final Int32List dFreq = Int32List(_dCodes);
 
-  // Árvores dinâmicas.
+  // Dynamic trees.
   final Uint8List lLen = Uint8List(_lCodes);
   final Uint16List lCode = Uint16List(_lCodes);
   final Uint8List dLen = Uint8List(_dCodes);
@@ -324,11 +324,11 @@ class _Deflater {
   final Uint8List allLens = Uint8List(_lCodes + _dCodes);
   final Int32List rle = Int32List(_lCodes + _dCodes);
 
-  // Cadeias de hash.
+  // Hash chains.
   late final Int32List head;
   late final Int32List prev;
 
-  // Parâmetros do nível.
+  // Level parameters.
   int good = 0;
   int lazy = 0;
   int nice = 0;
@@ -357,7 +357,7 @@ class _Deflater {
         _slow();
       }
     }
-    // Esvazia o buffer de bits.
+    // Flush the bit buffer.
     while (bc > 0) {
       _ensure(1);
       out[o++] = bb;
@@ -378,8 +378,8 @@ class _Deflater {
     out = no;
   }
 
-  // Escreve [len] bits (len <= 16) de [value]. Requer espaço reservado. Na VM
-  // `bc` pode chegar a 31 após [_compressBlock]; continua cabendo em 64 bits.
+  // Writes [len] bits (len <= 16) of [value]. Requires reserved space. On the
+  // VM `bc` may reach 31 after [_compressBlock]; it still fits in 64 bits.
   void _put(int value, int len) {
     bb |= value << bc;
     bc += len;
@@ -433,8 +433,8 @@ class _Deflater {
     final df = dFreq;
     lf[256] = 1;
 
-    // Bits dos dados com Huffman fixo e o custo dos bits extras (comum aos
-    // dois modos).
+    // Data bits with fixed Huffman, and the cost of the extra bits (shared by
+    // both modes).
     var extraBits = 0;
     var fixedBits = 0;
     final fll = t.fixedLLen;
@@ -452,7 +452,7 @@ class _Deflater {
     }
     fixedBits += 3 + extraBits;
 
-    // Árvores dinâmicas.
+    // Dynamic trees.
     _huffLengths(lf, _lCodes, 15, lLen);
     _huffLengths(df, _dCodes, 15, dLen);
     var hlit = _lCodes;
@@ -470,7 +470,7 @@ class _Deflater {
     for (var i = 0; i < hdist; i++) {
       dynBits += df[i] * dLen[i];
     }
-    // Comprimentos concatenados e compressão RLE (símbolos 16, 17 e 18).
+    // Concatenated lengths and RLE compression (symbols 16, 17 and 18).
     final all = allLens;
     all.setRange(0, hlit, lLen);
     all.setRange(hlit, hlit + hdist, dLen);
@@ -486,7 +486,7 @@ class _Deflater {
     }
     dynBits += blFreq[16] * 2 + blFreq[17] * 3 + blFreq[18] * 7;
 
-    // Stored: 3 bits + alinhamento + 4 bytes por fragmento de 64 KiB.
+    // Stored: 3 bits + alignment + 4 bytes per 64 KiB chunk.
     final blockLen = blockEnd - blockStart;
     final chunks = blockLen == 0 ? 1 : (blockLen + 0xfffe) ~/ 0xffff;
     final storedBits = chunks * 40 + blockLen * 8;
@@ -678,7 +678,7 @@ class _Deflater {
         }
       }
     }
-    // Fim de bloco.
+    // End of block.
     bb |= lc[256] << bc;
     bc += ll[256];
     if (bc >= _flushBits) {
@@ -713,8 +713,8 @@ class _Deflater {
     var niceLen = nice;
     if (niceLen > maxLen) niceLen = maxLen;
     final limit = s > _maxDist ? s - _maxDist : -1;
-    // Filtro rápido (como o zlib com UNALIGNED_OK): os 2 bytes que
-    // terminariam uma ocorrência melhor e os 2 primeiros.
+    // Quick filter (like zlib with UNALIGNED_OK): the 2 bytes that would
+    // end a better match, and the first 2.
     var scanEnd = bd.getUint16(s + best - 1, Endian.little);
     final scanStart = bd.getUint16(s, Endian.little);
     do {
@@ -726,7 +726,7 @@ class _Deflater {
       final delta = s - cur;
       var p = cur + 2;
       final pEnd = cur + maxLen;
-      // Compara 4 bytes por vez e termina byte a byte.
+      // Compare 4 bytes at a time, then finish byte by byte.
       final pEnd4 = pEnd - 4;
       while (p <= pEnd4 &&
           bd.getUint32(p, Endian.little) ==
@@ -761,7 +761,7 @@ class _Deflater {
     final lenCode = t.lenCode;
     final distCode = t.distCode;
     final maxLazy = lazy;
-    final maxInsert = n - 4; // última posição com 4 bytes à frente
+    final maxInsert = n - 4; // last position with 4 bytes ahead
     var sn = 0;
     var blockStart = 0;
     var s = 0;
@@ -788,7 +788,7 @@ class _Deflater {
         }
       }
       if (prevLen >= _minMatch && matchLen <= prevLen) {
-        // Emite a ocorrência que começou na posição anterior.
+        // Emit the match that started at the previous position.
         final dist = s - 1 - prevMatch;
         final lv = prevLen - _minMatch;
         sLL[sn] = lv;
@@ -797,7 +797,7 @@ class _Deflater {
         lf[257 + lenCode[lv]]++;
         final dd = dist - 1;
         df[distCode[dd < 256 ? dd : 256 + (dd >>> 7)]]++;
-        // Insere no hash as posições cobertas pela ocorrência.
+        // Insert the positions covered by the match into the hash.
         final stop = s - 1 + prevLen;
         while (++s < stop) {
           if (s <= maxInsert) {

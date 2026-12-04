@@ -27,7 +27,7 @@ WorkBook parseOds(ZipArchive zip, ReadOptions opts) {
   final nfm = <String, String>{};
   if (stylesEntry != null) parseOdsNumberStyles(stylesEntry.text, nfm);
   final content = zip.find('content.xml');
-  if (content == null) throw const FormatException('ODS sem content.xml');
+  if (content == null) throw const FormatException('ODS without content.xml');
   final WorkBook wb;
   if (opts.bookProps) {
     wb = WorkBook();
@@ -252,8 +252,8 @@ bool _isJsSpace(int c) =>
 /// Text of a `<text:p>` (`parse_text_p`): normalizes spaces and converts
 /// `<text:s/>`, `<text:tab/>` and `<text:line-break/>`.
 String parseTextP(String src, int start, int end) {
-  // 1) \t\r\n → espaço, trim, colapsa espaços (como o SheetJS, antes de
-  //    expandir <text:s/>).
+  // 1) \t\r\n → space, trim, collapse spaces (like SheetJS, before
+  //    expanding <text:s/>).
   final norm = StringBuffer();
   var i = start;
   while (i < end) {
@@ -281,7 +281,7 @@ String parseTextP(String src, int start, int end) {
   }
   final s = norm.toString();
   if (!hasTag) return unescapeXml(s);
-  // 2) tags especiais e remoção das demais.
+  // 2) special tags; all others are stripped.
   final out = StringBuffer();
   var k = 0;
   while (k < s.length) {
@@ -341,7 +341,7 @@ class _OdsParser {
     List<RowInfo?> rowinfo = [];
     List<CellRange> merges = [];
 
-    // célula atual
+    // current cell
     Cell? q;
     String? qFormulaRaw;
     var cellRepeat = 1;
@@ -405,8 +405,8 @@ class _OdsParser {
             sheetProps.add(SheetProps(hidden: (sheetStyle != null && tableHidden[sheetStyle] == true) ? 1 : 0));
             wantSheet = !opts.bookSheets && opts.wantsSheet(sheetIndex, sheetName);
             if (!wantSheet) {
-              // pula a tabela inteira; nomes locais dentro dela se perdem,
-              // como acontece no SheetJS com bookSheets.
+              // skip the whole table; local names inside it are lost,
+              // as happens in SheetJS with bookSheets.
               sc.skipElement();
               break;
             }
@@ -472,8 +472,8 @@ class _OdsParser {
             ++C;
             colpeat = int.tryParse(sc.attr('table:number-columns-repeated') ?? '') ?? 1;
             if (colpeat < 1) colpeat = 1;
-            // Desvio: o SheetJS ignora a mesclagem de uma célula autofechada,
-            // que é como o LibreOffice grava a mesclagem de células vazias.
+            // Deviation: SheetJS ignores the merge on a self-closing cell,
+            // which is how LibreOffice writes merges of empty cells.
             final ers = sc.attr('table:number-rows-spanned');
             final ecs = sc.attr('table:number-columns-spanned');
             if (ers != null || ecs != null) {
@@ -490,7 +490,7 @@ class _OdsParser {
               if (st != null && styles[st] != null) cell.z = styles[st];
               if (!(sheetRows > 0 && sheetRows <= R)) storeCell(cell, R, C);
             } else if (vt != null && vt != 'string') {
-              // célula vazia com tipo (rara): trata como a forma longa.
+              // empty cell with a type (rare): treat it like the long form.
               final cell = _typedCell(vt);
               if (cell != null) {
                 final f = sc.attr('table:formula');
@@ -527,7 +527,7 @@ class _OdsParser {
             isErrorType = sc.attr('calcext:value-type') == 'error';
             final st = sc.attr('table:style-name');
             final stringValue = sc.attr('office:string-value');
-            // como `!ctag['string-value']` no SheetJS: vazio conta como ausente
+            // like `!ctag['string-value']` in SheetJS: empty counts as missing
             hasStringValue = stringValue != null && stringValue.isNotEmpty;
             qFormulaRaw = sc.attr('table:formula');
             cellRepeat = int.tryParse(sc.attr('table:number-columns-repeated') ?? '') ?? 1;
@@ -601,7 +601,7 @@ class _OdsParser {
                 q.t = CellType.s;
                 if (stringValue != null) textp = stringValue;
               default:
-                throw FormatException('Tipo de valor ODS não suportado: $vt');
+                throw FormatException('Unsupported ODS value type: $vt');
             }
           } else {
             // </table:table-cell>

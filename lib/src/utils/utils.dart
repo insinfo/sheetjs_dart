@@ -42,7 +42,7 @@ class SheetUtils {
   const SheetUtils();
 
   // ---------------------------------------------------------------------
-  // Endereços
+  // Addresses
   // ---------------------------------------------------------------------
 
   String encodeCol(int col) => a.encodeCol(col);
@@ -55,7 +55,7 @@ class SheetUtils {
   CellRange decodeRange(String range) => a.decodeRange(range);
 
   // ---------------------------------------------------------------------
-  // Pastas
+  // Workbooks
   // ---------------------------------------------------------------------
 
   /// Empty workbook (`book_new`). With [sheet], the sheet is appended right away.
@@ -76,7 +76,7 @@ class SheetUtils {
       }
       name = 'Sheet$i';
     } else if (wb.sheetNames.contains(name)) {
-      if (!roll) throw ArgumentError('Nome de planilha repetido: $name');
+      if (!roll) throw ArgumentError('Duplicate sheet name: $name');
       final m = RegExp(r'^(.*?)(\d+)$').firstMatch(name);
       i = m == null ? 2 : int.parse(m.group(2)!);
       final root = m == null ? name : m.group(1)!;
@@ -94,27 +94,27 @@ class SheetUtils {
 
   /// Validates the sheet name against Excel's rules (`check_ws_name`).
   void checkSheetName(String name) {
-    if (name.length > 31) throw ArgumentError('Nome de planilha com mais de 31 caracteres: $name');
+    if (name.length > 31) throw ArgumentError('Sheet name longer than 31 characters: $name');
     for (final ch in const [r'\', '/', '?', '*', '[', ']', ':']) {
-      if (name.contains(ch)) throw ArgumentError('Nome de planilha não pode conter "$ch": $name');
+      if (name.contains(ch)) throw ArgumentError('Sheet name cannot contain "$ch": $name');
     }
     if (name.startsWith("'") || name.endsWith("'")) {
-      throw ArgumentError('Nome de planilha não pode começar nem terminar com apóstrofo: $name');
+      throw ArgumentError('Sheet name cannot start or end with an apostrophe: $name');
     }
-    if (name.toLowerCase() == 'history') throw ArgumentError('Nome de planilha reservado: $name');
+    if (name.toLowerCase() == 'history') throw ArgumentError('Reserved sheet name: $name');
   }
 
   /// Sheet visibility (`book_set_sheet_visibility`):
   /// 0 visible, 1 hidden, 2 "very hidden".
   void bookSetSheetVisibility(WorkBook wb, Object sheet, int visibility) {
     final idx = sheet is int ? sheet : wb.sheetNames.indexOf(sheet as String);
-    if (idx < 0 || idx >= wb.sheetNames.length) throw ArgumentError('Planilha não encontrada: $sheet');
-    if (visibility < 0 || visibility > 2) throw ArgumentError('Visibilidade inválida: $visibility');
+    if (idx < 0 || idx >= wb.sheetNames.length) throw ArgumentError('Sheet not found: $sheet');
+    if (visibility < 0 || visibility > 2) throw ArgumentError('Invalid visibility: $visibility');
     wb.sheetProps(idx).hidden = visibility;
   }
 
   // ---------------------------------------------------------------------
-  // Células
+  // Cells
   // ---------------------------------------------------------------------
 
   /// Formatted text of the cell (`format_cell`). Uses `w` when present;
@@ -134,7 +134,7 @@ class SheetUtils {
       try {
         return cell.w = SSF.format(cell.z!, value);
       } catch (_) {
-        // cai no formato padrão
+        // fall back to the default format
       }
     }
     try {
@@ -189,7 +189,7 @@ class SheetUtils {
   }
 
   // ---------------------------------------------------------------------
-  // Matriz → planilha
+  // Array of arrays → sheet
   // ---------------------------------------------------------------------
 
   /// Sheet from a matrix of values (`aoa_to_sheet`).
@@ -309,7 +309,7 @@ class SheetUtils {
   }
 
   // ---------------------------------------------------------------------
-  // JSON → planilha
+  // JSON → sheet
   // ---------------------------------------------------------------------
 
   /// Sheet from a list of objects (`json_to_sheet`).
@@ -432,7 +432,7 @@ class SheetUtils {
   }
 
   // ---------------------------------------------------------------------
-  // Planilha → JSON
+  // Sheet → JSON
   // ---------------------------------------------------------------------
 
   /// Rows of the sheet (`sheet_to_json`).
@@ -593,7 +593,7 @@ class SheetUtils {
           .cast<Map<String, Object?>>();
 
   // ---------------------------------------------------------------------
-  // Planilha → texto
+  // Sheet → text
   // ---------------------------------------------------------------------
 
   /// CSV (`sheet_to_csv`). [fs] separates fields and [rs] separates rows.

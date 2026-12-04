@@ -1,8 +1,8 @@
-/// Executor de testes mínimo, para o pacote não depender de `package:test`.
+/// Minimal test runner, so the package does not depend on `package:test`.
 ///
-/// Uso: `group('nome', () { test('caso', () { expect(a, b); }); });` e, no
-/// `main` do arquivo, `await runTests();`. O processo sai com código 1 se algum
-/// teste falhar.
+/// Usage: `group('name', () { test('case', () { expect(a, b); }); });` and, in
+/// the file's `main`, `await runTests();`. The process exits with code 1 if any
+/// test fails.
 library;
 
 import 'dart:async';
@@ -58,14 +58,14 @@ bool _deepEquals(Object? a, Object? b) {
 
 void expect(Object? actual, Object? expected, {String? reason}) {
   if (!_deepEquals(actual, expected)) {
-    throw TestFailure('Esperado: ${_show(expected)}\n'
-        '  Obtido:   ${_show(actual)}'
-        '${reason == null ? '' : '\n  Motivo:   $reason'}');
+    throw TestFailure('Expected: ${_show(expected)}\n'
+        '  Actual:   ${_show(actual)}'
+        '${reason == null ? '' : '\n  Reason:   $reason'}');
   }
 }
 
 void expectTrue(bool cond, [String? reason]) {
-  if (!cond) throw TestFailure('Condição falsa${reason == null ? '' : ': $reason'}');
+  if (!cond) throw TestFailure('Condition is false${reason == null ? '' : ': $reason'}');
 }
 
 void expectThrows(void Function() body, [String? reason]) {
@@ -74,12 +74,12 @@ void expectThrows(void Function() body, [String? reason]) {
   } catch (_) {
     return;
   }
-  throw TestFailure('Esperava exceção${reason == null ? '' : ': $reason'}');
+  throw TestFailure('Expected an exception${reason == null ? '' : ': $reason'}');
 }
 
 String _show(Object? v) => v is String ? '"$v"' : '$v';
 
-/// Roda os testes registrados; [filter] limita pelo nome.
+/// Runs the registered tests; [filter] restricts them by name.
 Future<void> runTests({String? filter}) async {
   var ok = 0, fail = 0;
   final sw = Stopwatch()..start();
@@ -90,11 +90,11 @@ Future<void> runTests({String? filter}) async {
       ok++;
     } catch (e, s) {
       fail++;
-      stdout.writeln('FALHOU: $name\n  $e');
+      stdout.writeln('FAILED: $name\n  $e');
       if (e is! TestFailure) stdout.writeln(s.toString().split('\n').take(6).join('\n'));
     }
   }
   _tests.clear();
-  stdout.writeln('$ok passaram, $fail falharam (${sw.elapsedMilliseconds} ms)');
+  stdout.writeln('$ok passed, $fail failed (${sw.elapsedMilliseconds} ms)');
   if (fail > 0) exitCode = 1;
 }

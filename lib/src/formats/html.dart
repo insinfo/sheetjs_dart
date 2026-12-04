@@ -36,7 +36,7 @@ String htmlDecode(String str) {
   for (final (re, rep) in _entities) {
     o = o.replaceAll(re, rep);
   }
-  // entidades numéricas
+  // numeric entities
   if (o.contains('&#')) o = unescapeXml(o);
   return o;
 }
@@ -63,7 +63,7 @@ WorkSheet htmlTableToSheet(String table, ReadOptions opts) {
     final row = rows[i].trim();
     final hd = row.substring(0, row.length < 3 ? row.length : 3).toLowerCase();
     if (hd == '<t' || hd.startsWith('/')) {
-      // linha sem <tr> antes
+      // row without a preceding <tr>
     } else if (!row.contains(RegExp(r'<t[dh]', caseSensitive: false))) {
       continue;
     }
@@ -117,7 +117,7 @@ WorkSheet htmlTableToSheet(String table, ReadOptions opts) {
       } else {
         o = Cell(CellType.s, m);
         if (opts.raw || m.trim().isEmpty || t == 's') {
-          // texto
+          // text
         } else if (m == 'TRUE') {
           o = Cell(CellType.b, true);
         } else if (m == 'FALSE') {
@@ -162,7 +162,7 @@ WorkBook htmlToWorkbook(String html, ReadOptions opts) {
     wb.sheets[name] = htmlTableToSheet(m.group(0)!, opts);
     wb.workbook.sheets.add(SheetProps());
   }
-  if (i == 0) throw const FormatException('HTML sem <table>');
+  if (i == 0) throw const FormatException('HTML without <table>');
   wb.bookType = 'html';
   return wb;
 }

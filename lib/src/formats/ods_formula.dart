@@ -20,7 +20,7 @@ String odsToCsfFormula(String f) {
   while (i < n) {
     final ch = f.codeUnitAt(i);
     if (ch == 34) {
-      // "texto", com "" como aspas
+      // "text", with "" as an escaped quote
       final start = i++;
       while (i < n) {
         if (f.codeUnitAt(i) == 34) {
@@ -37,7 +37,7 @@ String odsToCsfFormula(String f) {
       continue;
     }
     if (ch == 91) {
-      // [referência]
+      // [reference]
       final end = _closingBracket(f, i);
       out.write(_odsRefToA1(f.substring(i + 1, end)));
       i = end + 1;
@@ -158,7 +158,7 @@ String csfToOdsFormula(String f) {
       final m = _a1Ref.matchAsPrefix(f, i);
       if (m != null) {
         final after = m.end < n ? f.codeUnitAt(m.end) : 0;
-        // não é referência se seguir letra, dígito, _, . ou (
+        // not a reference if followed by a letter, digit, _, . or (
         if (!_isIdentChar(after) && after != 40 && after != 46) {
           out.write(_a1RefToOds(m));
           i = m.end;
@@ -168,7 +168,7 @@ String csfToOdsFormula(String f) {
       }
     }
     switch (ch) {
-      case 59: // ; (separador de linhas em matrizes)
+      case 59: // ; (row separator in arrays)
         out.write('|');
       case 44: // ,
         out.write(';');

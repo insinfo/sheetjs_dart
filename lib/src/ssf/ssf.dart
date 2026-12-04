@@ -242,7 +242,7 @@ void _checkValue(Object? value) {
   if (value == null || value is num || value is String || value is bool || value is DateTime) {
     return;
   }
-  throw ArgumentError.value(value, 'value', 'tipo não suportado pelo SSF');
+  throw ArgumentError.value(value, 'value', 'type not supported by SSF');
 }
 
 String _generalOf(Object? v, bool date1904, Map<int, String>? table, String? dateNF) {
@@ -266,13 +266,14 @@ String _generalNum(double v) {
   if (isInt32(v)) return v == 0 ? '0' : v.toInt().toString();
   if (!v.isFinite) return v.isNaN ? '#NUM!' : '#DIV/0!';
   final V = jsFloorLog10(v.abs());
-  // Atalho exato (sem conversões nativas) para os casos comuns:
-  // * -4 <= V <= -1: o SheetJS faz strip(toPrecision(10 + V));
-  // * 0 <= V <= 9: faz toFixed(12) e, se não couber, toPrecision(10). Quando
-  //   toFixed(12) cabe em 11/12 caracteres, ele tem no máximo 10-k casas
-  //   (k = dígitos inteiros) e coincide com o arredondamento a 10 algarismos;
-  //   então o resultado é sempre strip(toPrecision(10)) — salvo quando este
-  //   vira exponencial (vai-um para 1e10), caso deixado ao caminho literal.
+  // Exact shortcut (no native conversions) for the common cases:
+  // * -4 <= V <= -1: SheetJS does strip(toPrecision(10 + V));
+  // * 0 <= V <= 9: it does toFixed(12) and, if that does not fit,
+  //   toPrecision(10). When toFixed(12) fits in 11/12 characters it has at
+  //   most 10-k decimal places (k = integer digits) and matches rounding to 10
+  //   significant digits; so the result is always strip(toPrecision(10)),
+  //   except when that turns exponential (carry into 1e10), a case left to the
+  //   literal path.
   if (V >= -4 && V <= 9) {
     final s = toPrecisionStrippedFast(v, V < 0 ? 10 + V : 10, V);
     if (s != null) return s;
@@ -307,7 +308,7 @@ String _stripDecimal(String o) {
   while (e > p + 1 && o.codeUnitAt(e - 1) == 48) {
     e--;
   }
-  if (e == p + 1) return o.substring(0, p); // só zeros: remove o ponto
+  if (e == p + 1) return o.substring(0, p); // only zeros: drop the point
   return e == o.length ? o : o.substring(0, e);
 }
 
@@ -341,7 +342,7 @@ String _largeExp(double v) {
 }
 
 // ---------------------------------------------------------------------------
-// Resolução do formato e escolha da seção (SSF_format / choose_fmt)
+// Format resolution and section choice (SSF_format / choose_fmt)
 // ---------------------------------------------------------------------------
 
 String _resolveFmt(Object fmt, Map<int, String>? table, String? dateNF) {
@@ -455,8 +456,8 @@ class _Compiled {
 
 final Map<String, _Compiled> _fmtCache = {};
 
-// Último formato usado: planilhas formatam colunas inteiras com o mesmo
-// objeto String, então a comparação por identidade evita o hash do Map.
+// Last format used: spreadsheets format whole columns with the same String
+// object, so an identity check avoids hashing into the Map.
 String? _lastFmt;
 _Compiled? _lastCompiled;
 
@@ -493,7 +494,7 @@ _Compiled _compile(String f) {
     c.error = FormatException('Format |$f| unterminated string ');
     return c;
   }
-  // choose_fmt (parte independente do valor)
+  // choose_fmt (the value-independent part)
   var l = parts.length;
   final lat = parts[l - 1].indexOf('@');
   if (l < 4 && lat > -1) --l;
@@ -533,13 +534,13 @@ _Compiled _compile(String f) {
 }
 
 // ---------------------------------------------------------------------------
-// Renderização (eval_fmt com a seção já compilada)
+// Rendering (eval_fmt with the section already compiled)
 // ---------------------------------------------------------------------------
 
 _DC? _computeDt(double v, bool isStr, bool date1904, bool b2) {
   if (isStr) {
-    // SSF_parse_date_code com string: a comparação converte, mas
-    // `v.toPrecision` não existe em string → TypeError no JS.
+    // SSF_parse_date_code with a string: the comparison converts it, but
+    // strings have no `v.toPrecision` → TypeError in JS.
     if (v > 2958465 || v < 0) return null;
     throw _JsTypeError('v.toPrecision is not a function');
   }
@@ -559,7 +560,7 @@ _DC _carryTime(_DC dt) {
   if (dt.H >= 24) {
     dt.H = 0;
     ++dt.D;
-    // Bug fiel ao SheetJS: recalcula sem opts (perde date1904).
+    // Bug faithful to SheetJS: recomputes without opts (loses date1904).
     final nd = _parseDateCode(dt.D.toDouble(), false, false);
     if (nd == null) throw _JsTypeError("Cannot set properties of null (setting 'u')");
     nd
@@ -634,10 +635,11 @@ String _render(_Section sec, int flen, double vnum, String? vstr, bool date1904)
   final err = use.err;
   if (err != null) throw err;
 
-  // Atalho: seção que é só um token numérico (ex.: "0.00", "#,##0.00",
-  // "0%"). A fase 4 do eval_fmt devolve o próprio `ostr` quando o formato não
-  // tem ponto, ou quando o `ostr` tem ponto e não mais casas decimais que o
-  // formato (e não há expoente). Fora disso segue o caminho geral.
+  // Shortcut: a section that is a single numeric token (e.g. "0.00",
+  // "#,##0.00", "0%"). Phase 4 of eval_fmt returns `ostr` itself when the
+  // format has no point, or when `ostr` has a point and no more decimal places
+  // than the format (and there is no exponent). Otherwise take the general
+  // path.
   final single = use.single;
   if (single != null) {
     final double myv;
@@ -662,14 +664,14 @@ String _render(_Section sec, int flen, double vnum, String? vstr, bool date1904)
   final dyn = use.dyn;
   final dynIdx = use.dynIdx;
 
-  // Sem parte numérica: monta a saída direto, sem copiar listas.
+  // No numeric part: build the output directly, without copying lists.
   if (use.nfmt == null) {
     if (n == 0) return '';
-    final pm = dt != null && dt.H >= 12; // AM/PM usa a hora antes do arredondamento
+    final pm = dt != null && dt.H >= 12; // AM/PM uses the hour before rounding
     if (dt != null) dt = _roundTime(dt, use.bt, use.ss0);
     final sv = use.vals;
     if (n == 1) return _dynValue(use, 0, dt, pm, vnum, vstr) ?? sv[0];
-    // Interpolação com poucas partes é ~3x mais rápida que StringBuffer na VM.
+    // Interpolating a few parts is ~3x faster than StringBuffer on the VM.
     String p(int i) => dyn[i] == _dynNone ? sv[i] : (_dynValue(use, i, dt, pm, vnum, vstr) ?? sv[i]);
     switch (n) {
       case 2:
@@ -696,7 +698,7 @@ String _render(_Section sec, int flen, double vnum, String? vstr, bool date1904)
 
   final vals = List<String>.of(use.vals, growable: false);
 
-  // AM/PM é decidido na tokenização, antes do arredondamento.
+  // AM/PM is decided at tokenization time, before rounding.
   if (dt != null) {
     for (var k = 0; k < dynIdx.length; ++k) {
       final i = dynIdx[k];
@@ -705,7 +707,7 @@ String _render(_Section sec, int flen, double vnum, String? vstr, bool date1904)
     dt = _roundTime(dt, use.bt, use.ss0);
   }
 
-  // Fase 3: valores dinâmicos.
+  // Phase 3: dynamic values.
   for (var k = 0; k < dynIdx.length; ++k) {
     final i = dynIdx[k];
     switch (dyn[i]) {
@@ -718,7 +720,7 @@ String _render(_Section sec, int flen, double vnum, String? vstr, bool date1904)
     }
   }
 
-  // Fase 4: número.
+  // Phase 4: number.
   final nf = use.nfmt;
   if (nf != null) {
     final types = List<int>.of(use.types, growable: false);

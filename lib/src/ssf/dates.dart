@@ -50,9 +50,9 @@ double datenum(DateTime d, {bool date1904 = false}) {
 DateTime numdate(num v, {bool date1904 = false}) {
   var x = v.toDouble();
   if (date1904) x += 1462;
-  // Para 60 <= x < 61 o JS devolve o número; usamos x + 1 (01/03/1900).
+  // For 60 <= x < 61 JS returns the number itself; we use x + 1 (1900-03-01).
   final ms = (x > 60 && !(x < 61) ? x : (x + 1)) * 24 * 60 * 60 * 1000 + _dnthresh;
-  // `Date#setTime` trunca em direção a zero (TimeClip).
+  // `Date#setTime` truncates toward zero (TimeClip).
   return DateTime.fromMillisecondsSinceEpoch(ms.truncate(), isUtc: true);
 }
 
@@ -70,7 +70,7 @@ final RegExp _isoFull = RegExp(
 DateTime? _dateUtc(double y, double mo, double d,
     [double h = 0, double mi = 0, double s = 0, double ms = 0]) {
   if (y >= 0 && y <= 99) y += 1900;
-  // Faz a conta como o JS (MakeDay/MakeTime) em milissegundos.
+  // Compute it like JS does (MakeDay/MakeTime), in milliseconds.
   final ym = y + (mo / 12).floorToDouble();
   final mn = mo - (mo / 12).floorToDouble() * 12;
   if (!ym.isFinite || ym.abs() > 275760) return null;
@@ -170,8 +170,8 @@ double? parseIsoDuration(String s) {
       case 'Y':
         return null;
       case 'D':
-        // D multiplica por 24*60 e cai no caso M, que exige `time`: no
-        // SheetJS isso sempre lança exceção (D vem antes de T).
+        // D multiplies by 24*60 and falls through to the M case, which
+        // requires `time`: in SheetJS this always throws (D comes before T).
         if (!time) return null;
         mt *= 24 * 60 * 60;
       case 'H':
@@ -183,7 +183,7 @@ double? parseIsoDuration(String s) {
         break;
     }
     final im = _leadInt.firstMatch(g);
-    // parseInt("." + ...) é NaN no JS.
+    // parseInt("." + ...) is NaN in JS.
     sec += im == null ? double.nan : mt * int.parse(im[0]!.trim());
   }
   return sec;

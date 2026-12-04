@@ -1,32 +1,34 @@
-// Gera test/fixtures/amostra.ods e test/fixtures/dados.csv: planilhas com
-// dados fictícios que reproduzem o que o LibreOffice grava na prática.
+// Generates test/fixtures/amostra.ods and test/fixtures/dados.csv: sheets
+// with fake data that reproduce what LibreOffice writes in practice.
 //
-// - linhas/colunas repetidas, inclusive o "milhão de linhas vazias" no fim;
-// - estilos numéricos: data, data por extenso, hora, moeda com mapa
-//   condicional, percentual, booleano, número com 3 seções e texto (@),
-//   inclusive datas em células com estilo de texto;
-// - mesclagem de células vazias (âncora autofechada);
-// - fórmulas (com string, referência a outra planilha, coluna inteira,
-//   matriz, #REF!), erros (#DIV/0!, #N/A), mesclagens e células cobertas;
-// - validação por lista, nomes definidos, autofiltro, grupos de linhas;
-// - comentários, links (externo e interno), imagem, caixa de texto;
-// - espaços: <text:s/>, <text:tab/>, <text:line-break/>, vários parágrafos,
-//   NBSP no início, espaços no fim, entidades e trechos com <text:span>;
-// - planilha oculta.
+// - repeated rows/columns, including the "million empty rows" at the end;
+// - number styles: date, long-form date, time, currency with a conditional
+//   map, percentage, boolean, number with 3 sections and text (@), including
+//   dates in cells with a text style;
+// - merged empty cells (self-closing anchor);
+// - formulas (with a string, a reference to another sheet, a whole column,
+//   an array, #REF!), errors (#DIV/0!, #N/A), merges and covered cells;
+// - list validation, defined names, autofilter, row groups;
+// - comments, links (external and internal), image, text box;
+// - whitespace: <text:s/>, <text:tab/>, <text:line-break/>, several
+//   paragraphs, leading NBSP, trailing spaces, entities and <text:span> runs;
+// - hidden sheet.
 //
-// O resultado é determinístico (PRNG próprio e datas fixas).
-// Uso: dart run tool/gen_amostra.dart
+// The data is intentionally Brazilian Portuguese and must stay byte-identical
+// (the committed fixtures and SheetJS references depend on it).
+// The output is deterministic (own PRNG and fixed dates).
+// Usage: dart run tool/gen_amostra.dart
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:sheetjs_dart/src/zip/zip.dart';
 
-// ---------------------------------------------------------------- aleatório
+// ---------------------------------------------------------------- random
 
 int _seed = 0x5eed1234;
 
-/// xorshift32: o mesmo resultado em qualquer plataforma.
+/// xorshift32: the same result on every platform.
 int _next() {
   var x = _seed;
   x ^= (x << 13) & 0xffffffff;
@@ -39,29 +41,29 @@ int _int(int n) => _next() % n;
 T _pick<T>(List<T> l) => l[_int(l.length)];
 bool _chance(int pct) => _int(100) < pct;
 
-// ---------------------------------------------------------------- dados
+// ---------------------------------------------------------------- data
 
-const _nomes = [
+const _firstNames = [
   'Ana', 'Bruno', 'Carla', 'Diego', 'Elisa', 'Fábio', 'Gabriela', 'Hélio', 'Íris', 'João', //
   'Lúcia', 'Marcos', 'Natália', 'Otávio', 'Paula', 'Renato', 'Sônia', 'Tiago', 'Úrsula', 'Vítor',
 ];
-const _sobrenomes = [
+const _lastNames = [
   'Almeida', 'Barbosa', 'Cardoso', 'Duarte', 'Esteves', 'Ferreira', 'Gonçalves', 'Hartmann', //
   'Ishikawa', 'Junqueira', 'Lacerda', 'Monteiro', 'Nogueira', "O'Neill", 'Prado', 'Queiroz',
 ];
-const _cidades = [
+const _cities = [
   'Vila Aurora', 'Porto Celeste', 'Campo Ameno', 'Lagoa Serena', 'Monte Alvo', //
   'São Teodoro do Leste', 'Ribeira Funda', 'Água Branca do Sul', 'Conceição da Bruma',
 ];
-const _produtos = [
+const _products = [
   ('P-001', 'Caderno A4 200 folhas', 18.9), ('P-002', 'Caneta azul (caixa c/ 50)', 42.5),
   ('P-003', 'Grampeador & grampos', 35.0), ('P-004', 'Café 500 g', 21.75),
   ('P-005', 'Água mineral 1,5 L', 3.2), ('P-006', 'Papel sulfite "premium"', 29.99),
   ('P-007', 'Toner XL-200', 389.0), ('P-008', 'Cadeira <ergonômica>', 1249.0),
   ('P-009', 'Fita adesiva 12 mm × 30 m', 4.5), ('P-010', 'Pasta suspensa', 2.35),
 ];
-const _situacoes = ['Entregue', 'Em separação', 'Cancelado', 'Aguardando pagamento'];
-const _descontos = [0.0, 0.0, 0.0, 0.05, 0.1, 0.125];
+const _statuses = ['Entregue', 'Em separação', 'Cancelado', 'Aguardando pagamento'];
+const _discounts = [0.0, 0.0, 0.0, 0.05, 0.1, 0.125];
 
 // ---------------------------------------------------------------- XML
 
@@ -73,7 +75,7 @@ String _esc(String s) => s
 
 String _p(String inner) => '<text:p>$inner</text:p>';
 
-/// Texto simples em `text:p`, com espaços extras como `<text:s/>`.
+/// Plain text in `text:p`, with extra spaces as `<text:s/>`.
 String _textP(String s) {
   final out = StringBuffer();
   for (final line in s.split('\n')) {
@@ -104,13 +106,13 @@ String _isoDate(DateTime d) => '${d.year}-${_two(d.month)}-${_two(d.day)}';
 String _mmddyy(DateTime d) => '${_two(d.month)}/${_two(d.day)}/${_two(d.year % 100)}';
 String _ddmmyyyy(DateTime d) => '${_two(d.day)}/${_two(d.month)}/${d.year}';
 
-const _meses = [
+const _months = [
   'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', //
   'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro',
 ];
-String _extenso(DateTime d) => '${d.day} de ${_meses[d.month - 1]} de ${d.year}';
+String _longDate(DateTime d) => '${d.day} de ${_months[d.month - 1]} de ${d.year}';
 
-/// Número no estilo pt-BR com [dec] casas e milhar.
+/// pt-BR style number with [dec] decimal places and thousands separators.
 String _ptNum(num v, int dec) {
   final neg = v < 0;
   final s = v.abs().toStringAsFixed(dec);
@@ -131,7 +133,7 @@ String _num(num v) {
   return v.toString();
 }
 
-// células
+// cells
 String _str(String s, {String? style, String? extra}) =>
     '<table:table-cell${style != null ? ' table:style-name="$style"' : ''}${extra ?? ''} office:value-type="string" calcext:value-type="string">${_textP(s)}</table:table-cell>';
 
@@ -164,15 +166,15 @@ String _row(Iterable<String> cells, {String style = 'ro1', int repeat = 1}) =>
 
 const _maxRows = 1048576, _maxCols = 16384;
 
-/// Linhas vazias até o fim da planilha, como o LibreOffice grava.
+/// Empty rows up to the end of the sheet, as LibreOffice writes them.
 String _tail(int rowsUsed, int colsUsed) =>
     _row([_empty(colsUsed)], repeat: _maxRows - rowsUsed - 1) + _row([_empty(colsUsed)]);
 
-// ---------------------------------------------------------------- planilhas
+// ---------------------------------------------------------------- sheets
 
 final _base = DateTime.utc(2026, 1, 5);
 
-String _pedidos() {
+String _ordersSheet() {
   final b = StringBuffer();
   b.write('<table:table table:name="Pedidos" table:style-name="ta1">');
   b.write('<table:shapes>'
@@ -189,7 +191,7 @@ String _pedidos() {
       '<table:table-column table:style-name="co2" table:number-columns-repeated="3" table:default-cell-style-name="Default"/>'
       '<table:table-column table:style-name="co1" table:number-columns-repeated="8" table:default-cell-style-name="Default"/>'
       '<table:table-column table:style-name="co1" table:number-columns-repeated="${_maxCols - 13}"/>');
-  // linha 1: título mesclado A1:F1 e COUNTIF de coluna inteira em L1
+  // row 1: merged title A1:F1 and a whole-column COUNTIF in L1
   b.write(_row([
     '<table:table-cell table:style-name="ce12" table:number-columns-spanned="6" table:number-rows-spanned="1" '
         'office:value-type="string" calcext:value-type="string">${_p('Relatório de pedidos — exemplo fictício')}</table:table-cell>',
@@ -198,48 +200,48 @@ String _pedidos() {
     _float(0, '0', formula: 'of:=COUNTIF([.L:.L];[\$Produtos.A5])'),
     _empty(),
   ]));
-  b.write(_row([_empty(13)], repeat: 3)); // linhas 2-4
-  // linha 5: gerado em (data por extenso e hora com segundos)
-  final gerado = DateTime.utc(2026, 3, 9);
+  b.write(_row([_empty(13)], repeat: 3)); // rows 2-4
+  // row 5: generated on (long-form date and time with seconds)
+  final generated = DateTime.utc(2026, 3, 9);
   b.write(_row([
     _str('Gerado em'),
-    _date(gerado, style: 'ce8', text: _extenso(gerado)),
+    _date(generated, style: 'ce8', text: _longDate(generated)),
     _time(14, 5, s: 30, style: 'ce10'),
     _empty(10),
   ]));
-  // linha 6: cabeçalho
-  const cab = ['Data', 'Hora', 'Cliente', 'Cidade', 'Produto', 'Qtd', 'Preço', 'Total', 'Desconto', 'Situação', 'Pago', 'Observação', 'Ano'];
-  b.write(_row([for (final c in cab) _str(c, style: 'ce12')]));
+  // row 6: header
+  const header = ['Data', 'Hora', 'Cliente', 'Cidade', 'Produto', 'Qtd', 'Preço', 'Total', 'Desconto', 'Situação', 'Pago', 'Observação', 'Ano'];
+  b.write(_row([for (final c in header) _str(c, style: 'ce12')]));
 
-  var r = 7; // linha (base 1) da próxima linha de dados
+  var r = 7; // (1-based) row number of the next data row
   const n = 4600;
   for (var i = 0; i < n; i++) {
     if (i == 20) b.write('<table:table-row-group>');
     if (i == 31) b.write('</table:table-row-group>');
     if (i > 0 && i % 997 == 0) {
-      // trecho vazio no meio dos dados
+      // empty stretch in the middle of the data
       b.write(_row([_empty(13)], repeat: 2));
       r += 2;
     }
     final d = _base.add(Duration(days: i ~/ 12));
-    final (cod, nome, preco) = _pick(_produtos);
-    final qtd = 1 + _int(_chance(10) ? 200 : 12);
-    final desc = _pick(_descontos);
+    final (code, name, price) = _pick(_products);
+    final qty = 1 + _int(_chance(10) ? 200 : 12);
+    final discount = _pick(_discounts);
     final cells = <String>[
-      // datas com estilo de texto (@) em parte das linhas
+      // dates with a text style (@) on some of the rows
       i % 7 == 3 ? _date(d, style: 'ce6') : _date(d),
       _time(7 + _int(12), _int(60)),
-      _str('${_pick(_nomes)} ${_pick(_sobrenomes)}'),
-      _str(_pick(_cidades)),
-      _str('$cod $nome'),
-      _float(qtd, '$qtd'),
-      _currency(preco),
-      _currency(double.parse((qtd * preco).toStringAsFixed(2)), formula: 'of:=[.F$r]*[.G$r]'),
-      _percent(desc),
-      _str(_pick(_situacoes), extra: ' table:content-validation-name="val1"'),
+      _str('${_pick(_firstNames)} ${_pick(_lastNames)}'),
+      _str(_pick(_cities)),
+      _str('$code $name'),
+      _float(qty, '$qty'),
+      _currency(price),
+      _currency(double.parse((qty * price).toStringAsFixed(2)), formula: 'of:=[.F$r]*[.G$r]'),
+      _percent(discount),
+      _str(_pick(_statuses), extra: ' table:content-validation-name="val1"'),
       _bool(_chance(70)),
     ];
-    // observação com os casos de espaço e marcação
+    // note column with the whitespace and markup cases
     switch (i % 23) {
       case 1:
         cells.add(_str('Entregar  na  portaria'));
@@ -268,7 +270,7 @@ String _pedidos() {
     b.write(_row(cells));
     r++;
   }
-  // linhas repetidas com conteúdo
+  // repeated rows with content
   b.write(_row([_str('Linha repetida'), '<table:table-cell table:number-columns-repeated="3" office:value-type="float" office:value="0" calcext:value-type="float">${_p('0')}</table:table-cell>', _empty(9)], repeat: 3));
   r += 3;
   b.write(_tail(r - 1, 13));
@@ -276,46 +278,46 @@ String _pedidos() {
   return b.toString();
 }
 
-String _produtosSheet() {
+String _productsSheet() {
   final b = StringBuffer();
   b.write('<table:table table:name="Produtos" table:style-name="ta1">');
   b.write('<table:table-column table:style-name="co1" table:number-columns-repeated="11" table:default-cell-style-name="Default"/>'
       '<table:table-column table:style-name="co1" table:number-columns-repeated="${_maxCols - 11}"/>');
-  const cab = ['Código', 'Nome', 'Preço', 'Estoque', 'Ativo', 'Validade', 'Margem', 'Ficha', 'Voltar', '', 'Situações'];
-  b.write(_row([for (final c in cab) c.isEmpty ? _empty() : _str(c, style: 'ce12')]));
-  for (var i = 0; i < _produtos.length; i++) {
-    final (cod, nome, preco) = _produtos[i];
-    final estoque = [120, -3, 0, 45, 7, -12, 300, 0, 18, 5][i];
-    final validade = DateTime.utc(2027, 1 + i, 1 + i * 2);
+  const header = ['Código', 'Nome', 'Preço', 'Estoque', 'Ativo', 'Validade', 'Margem', 'Ficha', 'Voltar', '', 'Situações'];
+  b.write(_row([for (final c in header) c.isEmpty ? _empty() : _str(c, style: 'ce12')]));
+  for (var i = 0; i < _products.length; i++) {
+    final (code, name, price) = _products[i];
+    final stock = [120, -3, 0, 45, 7, -12, 300, 0, 18, 5][i];
+    final expiry = DateTime.utc(2027, 1 + i, 1 + i * 2);
     final cells = <String>[
-      // código só em office:string-value, sem text:p
-      '<table:table-cell office:value-type="string" office:string-value="$cod" calcext:value-type="string"/>',
+      // code only in office:string-value, without text:p
+      '<table:table-cell office:value-type="string" office:string-value="$code" calcext:value-type="string"/>',
       i == 0
-          ? '<table:table-cell office:value-type="string" calcext:value-type="string">${_textP(nome)}'
+          ? '<table:table-cell office:value-type="string" calcext:value-type="string">${_textP(name)}'
               '<office:annotation><dc:creator>Equipe de testes</dc:creator><dc:date>2026-03-09T10:00:00</dc:date>'
               '<text:p>Produto mais vendido</text:p></office:annotation></table:table-cell>'
           : i == 1
-              ? '<table:table-cell office:value-type="string" calcext:value-type="string">${_textP(nome)}'
+              ? '<table:table-cell office:value-type="string" calcext:value-type="string">${_textP(name)}'
                   '<office:annotation office:display="true"><dc:creator>Equipe de testes</dc:creator>'
                   '<text:p>Comentário visível</text:p><text:p>em duas linhas</text:p></office:annotation></table:table-cell>'
-              : _str(nome),
-      _currency(preco),
-      _float(estoque, estoque > 0 ? '$estoque' : (estoque < 0 ? '(${-estoque})' : '-'), style: 'ce11'),
-      _bool(estoque > 0),
-      _date(validade, style: 'ce8', text: _extenso(validade)),
+              : _str(name),
+      _currency(price),
+      _float(stock, stock > 0 ? '$stock' : (stock < 0 ? '(${-stock})' : '-'), style: 'ce11'),
+      _bool(stock > 0),
+      _date(expiry, style: 'ce8', text: _longDate(expiry)),
       _percent(0.15 + i / 100),
       '<table:table-cell office:value-type="string" calcext:value-type="string"><text:p>'
-          '<text:a xlink:href="https://example.com/produtos/$cod" xlink:type="simple" office:title="Ficha de $cod">ver ficha</text:a></text:p></table:table-cell>',
+          '<text:a xlink:href="https://example.com/produtos/$code" xlink:type="simple" office:title="Ficha de $code">ver ficha</text:a></text:p></table:table-cell>',
       i == 0
           ? '<table:table-cell office:value-type="string" calcext:value-type="string"><text:p>'
               '<text:a xlink:href="#Pedidos.A1" xlink:type="simple">ir para pedidos</text:a></text:p></table:table-cell>'
           : _empty(),
       _empty(),
-      i < 4 ? _str(_situacoes[i]) : _empty(),
+      i < 4 ? _str(_statuses[i]) : _empty(),
     ];
     b.write(_row(cells));
   }
-  // fórmulas e erros
+  // formulas and errors
   b.write(_row([
     _str('Totais', style: 'ce12'),
     '<table:table-cell table:formula="of:=CONCATENATE([.B2];&quot; ; &quot;;[.B3])" office:value-type="string" office:string-value="Caderno A4 200 folhas ; Caneta azul (caixa c/ 50)" calcext:value-type="string">'
@@ -333,12 +335,12 @@ String _produtosSheet() {
   return b.toString();
 }
 
-String _contatos() {
+String _contactsSheet() {
   final b = StringBuffer();
   b.write('<table:table table:name="Contatos" table:style-name="ta1">');
   b.write('<table:table-column table:style-name="co1" table:number-columns-repeated="11" table:default-cell-style-name="Default"/>'
       '<table:table-column table:style-name="co1" table:number-columns-repeated="${_maxCols - 11}"/>');
-  // A1:C1 mesclada e vazia: o LibreOffice grava a âncora autofechada
+  // A1:C1 merged and empty: LibreOffice writes a self-closing anchor
   b.write(_row([
     '<table:table-cell table:style-name="ce12" table:number-columns-spanned="3" table:number-rows-spanned="1"/>',
     '<table:covered-table-cell table:number-columns-repeated="2" table:style-name="ce12"/>',
@@ -346,7 +348,7 @@ String _contatos() {
   ]));
   b.write(_row([_empty(11)], repeat: 2));
   b.write(_row([_empty(8), _str('Setor', style: 'ce12'), _str('Telefone', style: 'ce12'), _str('E-mail', style: 'ce12')]));
-  const setores = [
+  const departments = [
     ('Atendimento ao cliente', '0800 000 0000', 'atendimento@example.com'),
     ('Financeiro', ' (11) 5555-0101 ', 'financeiro@example.com'),
     ('Logística', '(11) 5555-0102  /  5555-0103', 'logistica@example.com'),
@@ -354,24 +356,24 @@ String _contatos() {
     ('Diretoria', '(11) 5555-0105', 'diretoria@example.net'),
   ];
   var r = 5;
-  for (final (setor, fone, mail) in setores) {
+  for (final (dept, phone, mail) in departments) {
     b.write(_row([
       _empty(8),
-      _str(setor),
-      '<table:table-cell office:value-type="string" calcext:value-type="string">${_p(_esc(fone).replaceAll('  ', ' <text:s/>'))}</table:table-cell>',
+      _str(dept),
+      '<table:table-cell office:value-type="string" calcext:value-type="string">${_p(_esc(phone).replaceAll('  ', ' <text:s/>'))}</table:table-cell>',
       _str(mail),
     ]));
     r++;
-    // título mesclado I:J a cada setor
+    // merged I:J title for each department
     b.write(_row([
       _empty(8),
-      '<table:table-cell table:style-name="ce12" table:number-columns-spanned="2" table:number-rows-spanned="1" office:value-type="string" calcext:value-type="string">${_p('Ramais — ${_esc(setor)}')}</table:table-cell>',
+      '<table:table-cell table:style-name="ce12" table:number-columns-spanned="2" table:number-rows-spanned="1" office:value-type="string" calcext:value-type="string">${_p('Ramais — ${_esc(dept)}')}</table:table-cell>',
       '<table:covered-table-cell/>',
       _empty(),
     ]));
     r++;
   }
-  // bloco mesclado de 2 colunas × 3 linhas
+  // merged block of 2 columns × 3 rows
   b.write(_row([
     '<table:table-cell table:number-columns-spanned="2" table:number-rows-spanned="3" office:value-type="string" calcext:value-type="string">'
         '<text:p>Observações</text:p><text:p>gerais</text:p></table:table-cell>',
@@ -385,32 +387,32 @@ String _contatos() {
   return b.toString();
 }
 
-String _controle() {
+String _controlSheet() {
   final b = StringBuffer();
   b.write('<table:table table:name="Controle" table:style-name="ta1">');
   b.write('<table:table-column table:style-name="co1" table:number-columns-repeated="9" table:default-cell-style-name="Default"/>'
       '<table:table-column table:style-name="co1" table:number-columns-repeated="${_maxCols - 9}"/>');
-  const cab = ['Nº', 'Data', 'Início', 'Fim', 'Saldo', 'Conferido', 'Código', 'Data (dd/mm/aaaa)', 'Responsável'];
-  b.write(_row([for (final c in cab) _str(c, style: 'ce12')]));
-  b.write(_row([_empty(9)], repeat: 4)); // linhas 2-5 vazias
+  const header = ['Nº', 'Data', 'Início', 'Fim', 'Saldo', 'Conferido', 'Código', 'Data (dd/mm/aaaa)', 'Responsável'];
+  b.write(_row([for (final c in header) _str(c, style: 'ce12')]));
+  b.write(_row([_empty(9)], repeat: 4)); // rows 2-5 empty
   const n = 3350;
   for (var i = 0; i < n; i++) {
     final d = _base.add(Duration(days: i ~/ 3));
     final h = 6 + _int(14), m = _int(60);
     final dur = 5 + _int(90);
-    final eh = h + (m + dur) ~/ 60, em = (m + dur) % 60;
-    final saldo = _int(41) - 20;
+    final endH = h + (m + dur) ~/ 60, endM = (m + dur) % 60;
+    final balance = _int(41) - 20;
     b.write(_row([
       _float(i + 1, '${i + 1}'),
       _date(d),
       _time(h, m),
-      _time(eh, em),
-      _float(saldo, saldo > 0 ? '$saldo' : (saldo < 0 ? '(${-saldo})' : '-'), style: 'ce11'),
+      _time(endH, endM),
+      _float(balance, balance > 0 ? '$balance' : (balance < 0 ? '(${-balance})' : '-'), style: 'ce11'),
       _bool(_chance(80)),
-      // número com estilo de texto (@)
+      // number with a text style (@)
       _float(1000 + i, '${1000 + i}', style: 'ce6'),
       _date(d, style: 'ce7', text: _ddmmyyyy(d)),
-      i % 10 == 0 ? _empty() : _str('${_pick(_nomes)} ${_pick(_sobrenomes)}'),
+      i % 10 == 0 ? _empty() : _str('${_pick(_firstNames)} ${_pick(_lastNames)}'),
     ]));
   }
   b.write(_tail(5 + n, 9));
@@ -418,13 +420,13 @@ String _controle() {
   return b.toString();
 }
 
-String _oculta() => '<table:table table:name="Oculta" table:style-name="ta2">'
+String _hiddenSheet() => '<table:table table:name="Oculta" table:style-name="ta2">'
     '<table:table-column table:style-name="co1" table:number-columns-repeated="$_maxCols"/>'
     '${_row([_str('Planilha oculta (fictícia)'), _float(42, '42'), _empty(_maxCols - 2)])}'
     '${_row([_empty(_maxCols)], repeat: _maxRows - 2)}'
     '</table:table>';
 
-// ---------------------------------------------------------------- partes
+// ---------------------------------------------------------------- parts
 
 const _ns = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
     'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" '
@@ -507,14 +509,14 @@ String _content() {
   b.write('<office:body><office:spreadsheet>');
   b.write('<table:calculation-settings table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>');
   b.write('<table:content-validations><table:content-validation table:name="val1" '
-      'table:condition="of:cell-content-is-in-list(${_situacoes.map((s) => '&quot;${_esc(s)}&quot;').join(';')})" '
+      'table:condition="of:cell-content-is-in-list(${_statuses.map((s) => '&quot;${_esc(s)}&quot;').join(';')})" '
       'table:allow-empty-cell="true" table:base-cell-address="Pedidos.J7" table:display-list="unsorted">'
       '<table:error-message table:message-type="stop" table:display="true"/></table:content-validation></table:content-validations>');
-  b.write(_pedidos());
-  b.write(_produtosSheet());
-  b.write(_contatos());
-  b.write(_controle());
-  b.write(_oculta());
+  b.write(_ordersSheet());
+  b.write(_productsSheet());
+  b.write(_contactsSheet());
+  b.write(_controlSheet());
+  b.write(_hiddenSheet());
   b.write('<table:named-expressions>'
       '<table:named-range table:name="Excel_BuiltIn__FilterDatabase" table:base-cell-address="\$Pedidos.\$A\$1" table:cell-range-address="\$Pedidos.\$A\$6:.\$M\$4613"/>'
       '<table:named-range table:name="ListaSituacoes" table:base-cell-address="\$Produtos.\$A\$1" table:cell-range-address="\$Produtos.\$K\$2:.\$K\$5"/>'
@@ -623,19 +625,19 @@ List<int> _be32(int v) => [(v >> 24) & 255, (v >> 16) & 255, (v >> 8) & 255, v &
 String _csv() {
   final b = StringBuffer('nome,idade,saldo,cadastro,ativo,cidade,observação »\n');
   for (var i = 0; i < 96; i++) {
-    final nome = '${_pick(_nomes)} ${_pick(_sobrenomes)}';
-    final idade = 18 + _int(60);
-    final saldo = (_int(200000) - 50000) / 100;
+    final name = '${_pick(_firstNames)} ${_pick(_lastNames)}';
+    final age = 18 + _int(60);
+    final balance = (_int(200000) - 50000) / 100;
     final d = _base.add(Duration(days: _int(900)));
-    final obs = switch (i % 8) {
+    final note = switch (i % 8) {
       1 => '"vírgula, no meio"',
       3 => '"aspas ""duplas"""',
       5 => '"quebra\nde linha"',
       6 => '',
       _ => 'ok',
     };
-    b.write('$nome,$idade,${_num(saldo)},${_two(d.month)}/${_two(d.day)}/${d.year},'
-        '${_chance(50) ? 'TRUE' : 'FALSE'},${_pick(_cidades)},$obs\n');
+    b.write('$name,$age,${_num(balance)},${_two(d.month)}/${_two(d.day)}/${d.year},'
+        '${_chance(50) ? 'TRUE' : 'FALSE'},${_pick(_cities)},$note\n');
   }
   return b.toString();
 }

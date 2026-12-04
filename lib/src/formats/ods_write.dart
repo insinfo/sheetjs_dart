@@ -148,7 +148,7 @@ String writeNumberFormatOds(String nf, String name) {
   {
     final semi = nf.indexOf(';');
     if (semi > -1) nf = nf.substring(0, semi);
-    // cores e condições não têm equivalente direto aqui
+    // colors and conditions have no direct equivalent here
     nf = nf.replaceAll(RegExp(r'\[(?:Red|Black|Blue|Green|Cyan|Magenta|White|Yellow|Color\d+)\]', caseSensitive: false), '');
     if (nf == '@') {
       type = 'text';
@@ -334,7 +334,7 @@ String writeNumberFormatOds(String nf, String name) {
       payload.write('<number:currency-symbol number:language="en" number:country="US">\$</number:currency-symbol>');
       nf = nf.substring(1);
     }
-    // [$R$-416] → símbolo de moeda
+    // [$R$-416] → currency symbol
     final cur = RegExp(r'\[\$([^\]-]*)(?:-[0-9A-Fa-f]+)?\]').firstMatch(nf);
     if (cur != null) {
       type = 'currency';
@@ -554,7 +554,7 @@ class _OdsWriter {
         o.write('/>');
       }
     }
-    // merges indexados por linha para não varrer a lista em cada célula
+    // merges indexed by row to avoid scanning the list for every cell
     final merges = ws.merges;
     final rows = ws.rows;
     String? rowAttrs(int r) {
@@ -567,7 +567,7 @@ class _OdsWriter {
       return b.isEmpty ? null : b.toString();
     }
 
-    // linhas antes do início do intervalo
+    // rows before the start of the range
     var r = 0;
     while (r < range.s.r) {
       final attrs = rowAttrs(r);
@@ -586,7 +586,7 @@ class _OdsWriter {
       final attrs = rowAttrs(r);
       final rowMerges = merges.isEmpty ? const <CellRange>[] : merges.where((m) => m.s.r <= r && m.e.r >= r).toList();
       if ((data == null || data.every((c) => c == null)) && rowMerges.isEmpty) {
-        // sequência de linhas vazias
+        // run of empty rows
         var run = 1;
         if (attrs == null) {
           while (r + run <= range.e.r) {
@@ -637,7 +637,7 @@ class _OdsWriter {
         flushEmpty();
         _writeCell(cell, r, c, spanC, spanR);
       }
-      // células vazias no fim da linha não precisam ser escritas
+      // empty cells at the end of the row need not be written
       empty = 0;
       o.write('</table:table-row>');
     }

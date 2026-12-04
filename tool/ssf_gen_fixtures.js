@@ -1,14 +1,14 @@
 /*
- * Gera test/fixtures/ssf/cases.json com a saída do SSF do SheetJS real, para
- * o teste de conformidade do port em Dart (test/ssf_test.dart).
+ * Generates test/fixtures/ssf/cases.json with the output of the real SheetJS
+ * SSF, for the conformance test of the Dart port (test/ssf_test.dart).
  *
- * Uso (o fuso precisa ser UTC, pois o SheetJS usa a hora local em datenum):
+ * Usage (the time zone must be UTC, since SheetJS uses local time in datenum):
  *
- *   TZ=UTC node tool/ssf_gen_fixtures.js <pasta-do-sheetjs>
+ *   TZ=UTC node tool/ssf_gen_fixtures.js <sheetjs-dir>
  *
- * <pasta-do-sheetjs> é a pasta que contém dist/xlsx.full.min.js e
- * bits/20_jsutils.js (o repositório do SheetJS 0.20.3). Também pode ser
- * passada pela variável de ambiente SHEETJS_DIR.
+ * <sheetjs-dir> is the directory containing dist/xlsx.full.min.js and
+ * bits/20_jsutils.js (the SheetJS 0.20.3 repository). It can also be given
+ * through the SHEETJS_DIR environment variable.
  */
 'use strict';
 process.env.TZ = 'UTC';
@@ -18,24 +18,24 @@ const vm = require('vm');
 
 const root = process.argv[2] || process.env.SHEETJS_DIR;
 if (!root) {
-	console.error('uso: TZ=UTC node tool/ssf_gen_fixtures.js <pasta-do-sheetjs>');
+	console.error('usage: TZ=UTC node tool/ssf_gen_fixtures.js <sheetjs-dir>');
 	process.exit(2);
 }
 if (new Date(2020, 6, 1).getTimezoneOffset() !== 0) {
-	console.error('rode com TZ=UTC');
+	console.error('run with TZ=UTC');
 	process.exit(2);
 }
 const XLSX = require(path.resolve(root, 'dist/xlsx.full.min.js'));
 const SSF = XLSX.SSF;
 
-/* Funções internas (datenum, numdate, parseDate, parse_isodur) vêm dos bits. */
+/* Internal functions (datenum, numdate, parseDate, parse_isodur) come from the bits. */
 const jsutils = {};
 vm.createContext(jsutils);
 vm.runInContext(fs.readFileSync(path.resolve(root, 'bits/20_jsutils.js'), 'utf8') +
 	'\n;this.__x = {datenum, numdate, parseDate, parse_isodur};', jsutils);
 const U = jsutils.__x;
 
-/* PRNG determinístico (mulberry32) */
+/* Deterministic PRNG (mulberry32) */
 let seed = 0x5EED1234;
 function rnd() {
 	seed |= 0; seed = seed + 0x6D2B79F5 | 0;
@@ -45,20 +45,20 @@ function rnd() {
 }
 function pick(a) { return a[Math.floor(rnd() * a.length)]; }
 
-/* ---- codificação de valores ---- */
+/* ---- value encoding ---- */
 function encVal(v) {
 	if (v === null || v === undefined) return null;
 	if (typeof v === 'number') return { n: Object.is(v, -0) ? '-0' : String(v) };
 	if (typeof v === 'string') return { s: v };
 	if (typeof v === 'boolean') return { b: v };
 	if (v instanceof Date) return { d: v.getTime() };
-	throw new Error('valor não suportado');
+	throw new Error('unsupported value');
 }
 function run(fn) {
 	try { return { r: fn() }; } catch (e) { return { e: String(e && e.message || e).slice(0, 120) }; }
 }
 
-/* ---- valores ---- */
+/* ---- values ---- */
 const VALUES = [
 	0, -0, 1, -1, 0.5, -0.5, 1.5, 2.5, -2.5, 12, 123, 1234, 12345, 123456, 1234567,
 	12345678, 123456789, 1234567890, 2147483647, 2147483648, -2147483648, -2147483649,
@@ -77,7 +77,7 @@ const VALUES = [
 	new Date(Date.UTC(1970, 0, 1)), new Date(Date.UTC(1904, 0, 1, 6)),
 ];
 
-/* ---- formatos ---- */
+/* ---- formats ---- */
 const FORMATS = [];
 function addF(f) { if (FORMATS.indexOf(f) === -1) FORMATS.push(f); }
 for (const k of Object.keys(SSF.get_table())) addF(SSF.get_table()[k]);
@@ -87,7 +87,7 @@ for (const k of Object.keys(SSF.get_table())) addF(SSF.get_table()[k]);
 	'_("$"* #,##0_);_("$"* \\(#,##0\\);_("$"* "-"_);_(@_)', '_(* #,##0.00_);_(* \\(#,##0.00\\);_(* "-"??_);_(@_)',
 	'_("$"* #,##0.00_);_("$"* \\(#,##0.00\\);_("$"* "-"??_);_(@_)',
 	'_(* #,##0_);_(* (#,##0);_(* "-"_);_(@_)', '_(* #,##0.00_);_(* (#,##0.00);_(* "-"??_);_(@_)',
-	// pt-BR e comuns
+	// pt-BR and common ones
 	'#,##0.00', '"R$ "#,##0.00', '[$R$-416] #,##0.00;[RED]-[$R$-416] #,##0.00', 'dd/mm/yyyy',
 	'dd/mm/yyyy hh:mm:ss', '[hh]:mm:ss', 'hh:mm AM/PM', '0.00%', '0.00E+00', '# ?/?', '# ??/??', '@',
 	';;;', '0;-0;"zero";@', '[>100]0;[<=100]0.00', '[Red]0.00', '_(* #,##0.00_)', '* #,##0',
@@ -133,7 +133,7 @@ for (const k of Object.keys(SSF.get_table())) addF(SSF.get_table()[k]);
 	'[Red]General', '[Blue]@', '0.00_ ', '0.00_-', '0.00*-', '**0', '0 _ 0', '0 * 0',
 ].forEach(addF);
 
-/* ---- formatos aleatórios (fuzz) ---- */
+/* ---- random formats (fuzz) ---- */
 const FUZZ_TOKENS = [
 	'0', '0', '#', '#', '?', '.', '.', ',', '%', 'E+', 'E-', '/', ' ', '-', '(', ')', '$', '"x"', '"ab"',
 	'\\-', '\\.', '\\x', '_)', '_(', '* ', '*-', 'd', 'dd', 'ddd', 'mm', 'mmm', 'm', 'yy', 'yyyy', 'h', 'hh',
@@ -149,7 +149,7 @@ for (let i = 0; i < 2500; ++i) {
 	if (FORMATS.indexOf(f) === -1 && FUZZ.indexOf(f) === -1) FUZZ.push(f);
 }
 
-/* ---- casos de format ---- */
+/* ---- format cases ---- */
 const vIndex = [];
 const VAL_ENC = VALUES.map(encVal);
 const out = { values: VAL_ENC, format: [] };
@@ -162,18 +162,18 @@ function fmtCase(f, opts, idxs) {
 	c.r = list.map(i => run(() => SSF.format(fmt, VALUES[i], opts ? JSON.parse(JSON.stringify(opts)) : undefined)));
 	out.format.push(c);
 }
-// índices da tabela
+// table indices
 for (let i = -1; i <= 90; ++i) fmtCase({ i: i });
 [164, 200, 391, 392].forEach(i => fmtCase({ i: i }));
 for (const f of FORMATS) fmtCase(f);
-// date1904 nos formatos de data e alguns numéricos
+// date1904 on the date formats and a few numeric ones
 for (const f of FORMATS) if (SSF.is_date(f) || f === 'General' || f === '0.00') fmtCase(f, { date1904: true });
-// dateNF e table
+// dateNF and table
 fmtCase({ i: 14 }, { dateNF: 'dd/mm/yyyy' });
 fmtCase('m/d/yy', { dateNF: 'yyyy-mm-dd hh:mm' });
 fmtCase('General', { dateNF: 'dd/mm/yyyy' });
 for (const i of [14, 27, 200, 4, 5, 0]) fmtCase({ i: i }, { table: { 14: 'yyyy-mm-dd', 200: '0.000', 4: '' } });
-// fuzz: subconjunto de valores
+// fuzz: subset of the values
 const FUZZ_VALS = [0, 1, 2, 5, 9, 13, 16, 34, 38, 41, 44, 46, 50, 52, 60, 64, 72, 88, 89, 93, 99, 100, 101, 102];
 for (const f of FUZZ) {
 	const idxs = [];
@@ -182,7 +182,7 @@ for (const f of FUZZ) {
 	fmtCase(f, null, idxs);
 }
 
-/* ---- números aleatórios em formatos quentes ---- */
+/* ---- random numbers on hot formats ---- */
 function randNum() {
 	const r = rnd();
 	if (r < 0.15) return Math.floor((rnd() - 0.5) * 2e6);
@@ -203,7 +203,7 @@ for (let i = 0; i < 6000; ++i) {
 }
 out.rand = RAND;
 
-/* ---- datas aleatórias ---- */
+/* ---- random dates ---- */
 const DRAND = { formats: ['dd/mm/yyyy', 'dd/mm/yyyy hh:mm:ss', 'm/d/yy h:mm', '[h]:mm:ss', '[h]:mm:ss.000',
 	'yyyy-mm-dd hh:mm:ss.00 AM/PM', 'hh:mm:ss.0', 'mmss.0', 'dddd, d" de "mmmm" de "yyyy', 'h:mm AM/PM', '[mm]:ss',
 	'ddd mmm d yyyy', 'B2yyyy/mm/dd', 'e'], cases: [] };
@@ -276,14 +276,14 @@ const ID = [];
 });
 out.isodur = ID;
 
-/* ---- general direto ---- */
+/* ---- General directly ---- */
 out.general = [];
 for (let i = 0; i < 4000; ++i) {
 	const v = randNum();
 	out.general.push([encVal(v).n, run(() => SSF.format('General', v))]);
 }
 
-/* ---- load / tabela (por último: altera o estado global) ---- */
+/* ---- load / table (last: it changes the global state) ---- */
 const LD = [];
 LD.push(['load', '0.000', null, SSF.load('0.000')]);
 LD.push(['load', '0.000', null, SSF.load('0.000')]);
@@ -301,4 +301,4 @@ let n = 0;
 for (const c of out.format) n += c.r.length;
 n += RAND.cases.length * RAND.formats.length + DRAND.cases.length * DRAND.formats.length * 2;
 n += out.isDate.length + PDC.length + DN.length + ND.length + PD.length * 2 + ID.length + out.general.length;
-console.log('casos: ' + n + ' -> ' + dest);
+console.log('cases: ' + n + ' -> ' + dest);

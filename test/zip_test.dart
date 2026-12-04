@@ -1,10 +1,10 @@
-// Testes do módulo ZIP/DEFLATE (lib/src/zip).
+// Tests for the ZIP/DEFLATE module (lib/src/zip).
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
-// O pacote não tem .dart_tool (sem pub get), então o import é relativo.
+// The package has no .dart_tool (no pub get), so the import is relative.
 // ignore: avoid_relative_lib_imports
 import '../lib/src/zip/zip.dart';
 import 'harness.dart';
@@ -23,7 +23,7 @@ Uint8List _random(int n, int seed) {
   return b;
 }
 
-/// XML sintético parecido com o content.xml de uma planilha.
+/// Synthetic XML resembling a spreadsheet's content.xml.
 Uint8List _syntheticXml(int approxSize, int seed) {
   final r = Random(seed);
   final sb = StringBuffer('<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -70,13 +70,13 @@ void _roundTrip(Uint8List data, int level, [String what = '']) {
   final z = deflateRaw(data, level: level);
   final back = inflateRaw(z);
   expectTrue(_sameBytes(back, data),
-      'ida e volta falhou ($what, nível $level, ${data.length} bytes)');
+      'round trip failed ($what, level $level, ${data.length} bytes)');
   final back2 = inflateRaw(z, expectedSize: data.length);
-  expectTrue(_sameBytes(back2, data), 'com expectedSize ($what, nível $level)');
-  // O zlib do SDK também precisa aceitar o fluxo.
+  expectTrue(_sameBytes(back2, data), 'with expectedSize ($what, level $level)');
+  // The SDK's zlib must accept the stream too.
   final sdk = ZLibCodec(raw: true).decode(z);
   expectTrue(_sameBytes(Uint8List.fromList(sdk), data),
-      'zlib do SDK não leu ($what, nível $level)');
+      'SDK zlib could not read it ($what, level $level)');
 }
 
 String? _python() {
@@ -89,7 +89,7 @@ String? _python() {
   return null;
 }
 
-/// Valida um ZIP com o `zipfile` do Python e com `unzip -t`, se existirem.
+/// Validates a ZIP with Python's `zipfile` and with `unzip -t`, if available.
 void _externalValidate(Uint8List zip, String label) {
   final dir = Directory.systemTemp.createTempSync('zip_test_');
   try {
@@ -103,7 +103,7 @@ void _externalValidate(Uint8List zip, String label) {
         'import sys, zipfile\n'
             'z = zipfile.ZipFile(sys.argv[1])\n'
             'bad = z.testzip()\n'
-            'print("OK" if bad is None else "RUIM " + bad)',
+            'print("OK" if bad is None else "BAD " + bad)',
         f.path,
       ]);
       expect((r.stdout as String).trim(), 'OK',
@@ -113,14 +113,14 @@ void _externalValidate(Uint8List zip, String label) {
       final r = Process.runSync('unzip', ['-tq', f.path]);
       expect(r.exitCode, 0, reason: 'unzip -t: ${r.stdout}${r.stderr}');
     } on ProcessException {
-      // unzip indisponível
+      // unzip not available
     }
   } finally {
     dir.deleteSync(recursive: true);
   }
 }
 
-/// Monta manualmente um ZIP64 (tamanhos e deslocamento em campos extras).
+/// Builds a ZIP64 by hand (sizes and offset in extra fields).
 Uint8List _handmadeZip64(String name, Uint8List data) {
   final nb = utf8.encode(name);
   final crc = crc32(data);
@@ -133,7 +133,7 @@ Uint8List _handmadeZip64(String name, Uint8List data) {
     w32(v >> 32);
   }
 
-  // Cabeçalho local com extra ZIP64 e bit 3 (data descriptor).
+  // Local header with a ZIP64 extra field and bit 3 (data descriptor).
   w32(0x04034b50);
   w16(45);
   w16(0x0008);
@@ -151,7 +151,7 @@ Uint8List _handmadeZip64(String name, Uint8List data) {
   w64(0);
   w64(0);
   b.add(data);
-  // Data descriptor ZIP64.
+  // ZIP64 data descriptor.
   w32(0x08074b50);
   w32(crc);
   w64(data.length);
@@ -209,7 +209,7 @@ Uint8List _handmadeZip64(String name, Uint8List data) {
 
 void main() async {
   group('crc32', () {
-    test('vetores conhecidos', () {
+    test('known vectors', () {
       expect(crc32(<int>[]), 0);
       expect(crc32(_bytes('123456789')), 0xCBF43926);
       expect(crc32(_bytes('The quick brown fox jumps over the lazy dog')),
@@ -218,7 +218,7 @@ void main() async {
       expect(crc32(Uint8List(32)), 0x190A55AD);
       expect(crc32('123456789'.codeUnits), 0xCBF43926);
     });
-    test('incremental e com intervalo', () {
+    test('incremental and with a range', () {
       final data = _random(100003, 1);
       final total = crc32(data);
       var c = 0;
@@ -227,20 +227,20 @@ void main() async {
         c = crc32(data, c, p, e);
       }
       expect(c, total);
-      // Caminho genérico (List<int>) tem que bater com o slicing-by-8.
+      // The generic path (List<int>) must match slicing-by-8.
       expect(crc32(List<int>.of(data)), total);
       expect(crc32(data, 0, 5, 9), crc32(Uint8List.sublistView(data, 5, 9)));
     });
   });
 
   group('deflate/inflate', () {
-    test('casos pequenos em todos os níveis', () {
+    test('small cases at every level', () {
       final cases = <String, Uint8List>{
-        'vazio': Uint8List(0),
+        'empty': Uint8List(0),
         '1 byte': Uint8List.fromList([42]),
         '2 bytes': Uint8List.fromList([0, 0]),
-        '3 iguais': Uint8List.fromList([7, 7, 7]),
-        'texto': _bytes('abracadabra abracadabra abracadabra!'),
+        '3 equal': Uint8List.fromList([7, 7, 7]),
+        'text': _bytes('abracadabra abracadabra abracadabra!'),
         'zeros 300': Uint8List(300),
         'zeros 70000': Uint8List(70000),
       };
@@ -250,27 +250,27 @@ void main() async {
         }
       }
     });
-    test('dados aleatórios (incompressíveis)', () {
+    test('random data (incompressible)', () {
       for (final n in [100, 65535, 65536, 200000]) {
         final data = _random(n, n);
         for (final level in [0, 1, 6, 9]) {
           final z = deflateRaw(data, level: level);
           expectTrue(z.length <= n + 5 * (n ~/ 16384 + 1) + 8,
-              'expansão excessiva: ${z.length} para $n');
-          _roundTrip(data, level, 'aleatório $n');
+              'excessive expansion: ${z.length} for $n');
+          _roundTrip(data, level, 'random $n');
         }
       }
     });
-    test('textos repetitivos e mistos', () {
+    test('repetitive and mixed texts', () {
       final sb = StringBuffer();
       for (var i = 0; i < 20000; i++) {
         sb.write('linha $i: lorem ipsum dolor sit amet ${i % 17}\n');
       }
       final text = _bytes(sb.toString());
       for (var level = 1; level <= 9; level++) {
-        _roundTrip(text, level, 'texto');
+        _roundTrip(text, level, 'text');
       }
-      // Mistura de trechos aleatórios e repetitivos.
+      // A mix of random and repetitive stretches.
       final mixed = BytesBuilder()
         ..add(_random(5000, 9))
         ..add(text.sublist(0, 50000))
@@ -278,24 +278,24 @@ void main() async {
         ..add(Uint8List(100000))
         ..add(text.sublist(100000, 150000));
       for (final level in [1, 3, 4, 6, 9]) {
-        _roundTrip(mixed.toBytes(), level, 'misto');
+        _roundTrip(mixed.toBytes(), level, 'mixed');
       }
     });
-    test('XML sintético de 5 MB', () {
+    test('5 MB synthetic XML', () {
       final xml = _syntheticXml(5 * 1024 * 1024, 3);
       for (final level in [1, 6, 9]) {
         final z = deflateRaw(xml, level: level);
         final ref = ZLibCodec(raw: true, level: level).encode(xml);
         expectTrue(z.length <= ref.length * 1.05,
-            'nível $level: ${z.length} bytes vs zlib ${ref.length}');
+            'level $level: ${z.length} bytes vs zlib ${ref.length}');
         expectTrue(_sameBytes(inflateRaw(z, expectedSize: xml.length), xml),
-            'ida e volta nível $level');
+            'round trip at level $level');
         expectTrue(
             _sameBytes(Uint8List.fromList(ZLibCodec(raw: true).decode(z)), xml),
-            'zlib do SDK lendo nível $level');
+            'SDK zlib reading level $level');
       }
     });
-    test('inflate de fluxos gerados pelo zlib do SDK', () {
+    test('inflate of streams produced by the SDK zlib', () {
       final inputs = [
         Uint8List(0),
         _bytes('x'),
@@ -307,12 +307,12 @@ void main() async {
           final z = Uint8List.fromList(
               ZLibCodec(raw: true, level: level).encode(data));
           expectTrue(_sameBytes(inflateRaw(z), data),
-              'nível $level, ${data.length} bytes');
+              'level $level, ${data.length} bytes');
           expectTrue(
               _sameBytes(inflateRaw(z, expectedSize: data.length), data));
         }
       }
-      // Com estratégia de Huffman fixo / RLE.
+      // With the fixed Huffman / RLE strategies.
       final xml = _syntheticXml(200000, 8);
       for (final strategy in [
         ZLibOption.strategyFixed,
@@ -322,10 +322,10 @@ void main() async {
       ]) {
         final z = Uint8List.fromList(
             ZLibCodec(raw: true, strategy: strategy).encode(xml));
-        expectTrue(_sameBytes(inflateRaw(z), xml), 'estratégia $strategy');
+        expectTrue(_sameBytes(inflateRaw(z), xml), 'strategy $strategy');
       }
     });
-    test('expectedSize errado ainda funciona', () {
+    test('a wrong expectedSize still works', () {
       final data = _syntheticXml(100000, 2);
       final z = deflateRaw(data);
       expectTrue(_sameBytes(inflateRaw(z, expectedSize: 10), data));
@@ -339,7 +339,7 @@ void main() async {
       expectTrue(
           _sameBytes(inflateRaw(padded, start: 7, end: 7 + z.length), data));
     });
-    test('dados corrompidos lançam FormatException', () {
+    test('corrupted data throws FormatException', () {
       final data = _syntheticXml(50000, 4);
       final z = deflateRaw(data);
       void expectFormat(Uint8List bad, String what) {
@@ -348,22 +348,22 @@ void main() async {
         } on FormatException {
           return;
         }
-        throw TestFailure('esperava FormatException: $what');
+        throw TestFailure('expected FormatException: $what');
       }
 
-      expectFormat(Uint8List.sublistView(z, 0, z.length ~/ 2), 'truncado');
-      expectFormat(Uint8List(0), 'vazio');
-      expectFormat(Uint8List.fromList([0x07]), 'tipo de bloco 3');
+      expectFormat(Uint8List.sublistView(z, 0, z.length ~/ 2), 'truncated');
+      expectFormat(Uint8List(0), 'empty');
+      expectFormat(Uint8List.fromList([0x07]), 'block type 3');
       expectFormat(Uint8List.fromList([0x01, 0x05, 0x00, 0x00, 0x00]),
-          'LEN/NLEN inconsistentes');
+          'inconsistent LEN/NLEN');
       expectFormat(Uint8List.fromList([0x01, 0x05, 0x00, 0xFA, 0xFF, 1, 2]),
-          'stored truncado');
-      // Distância antes do início: Huffman fixo, comprimento 3, distância 1
-      // logo no começo.
+          'truncated stored block');
+      // Distance before the start: fixed Huffman, length 3, distance 1 right
+      // at the beginning.
       expectFormat(
-          Uint8List.fromList([0x03, 0x02, 0x00, 0x00]), 'distância inválida');
-      // Bytes aleatórios: tem que lançar FormatException (e não outro erro
-      // nem laço infinito) ou, raramente, decodificar algo.
+          Uint8List.fromList([0x03, 0x02, 0x00, 0x00]), 'invalid distance');
+      // Random bytes: must throw FormatException (not another error or an
+      // infinite loop) or, rarely, decode something.
       final r = Random(99);
       for (var i = 0; i < 300; i++) {
         final bad = Uint8List.fromList(z);
@@ -373,7 +373,7 @@ void main() async {
         try {
           inflateRaw(bad);
         } on FormatException {
-          // esperado
+          // expected
         }
       }
     });
@@ -394,17 +394,17 @@ void main() async {
             _bytes('application/vnd.oasis.opendocument.spreadsheet'),
             compress: false, lastModified: when)
         ..addString('content.xml', '\uFEFF<a>olá</a>')
-        ..addFile('dados/grande.xml', big, level: 9, lastModified: when)
+        ..addFile('data/big.xml', big, level: 9, lastModified: when)
         ..addFile('aleatório/ção.bin', _random(5000, 3))
-        ..addFile('vazio.txt', Uint8List(0))
-        ..addFile('pasta/', Uint8List(0), compress: false);
+        ..addFile('empty.txt', Uint8List(0))
+        ..addFile('folder/', Uint8List(0), compress: false);
       final zip = w.finish();
       expectTrue(ZipArchive.isZip(zip));
 
-      // mimetype: primeira entrada, stored, sem campo extra.
-      expect(zip[8], 0, reason: 'método do mimetype');
+      // mimetype: first entry, stored, no extra field.
+      expect(zip[8], 0, reason: 'mimetype method');
       expect(zip[26] | (zip[27] << 8), 8);
-      expect(zip[28] | (zip[29] << 8), 0, reason: 'extra field do mimetype');
+      expect(zip[28] | (zip[29] << 8), 0, reason: 'mimetype extra field');
       expect(ascii.decode(zip.sublist(30, 38)), 'mimetype');
       expect(ascii.decode(zip.sublist(38, 38 + 46)),
           'application/vnd.oasis.opendocument.spreadsheet');
@@ -413,40 +413,40 @@ void main() async {
       expect(a.entries.map((e) => e.name).toList(), [
         'mimetype',
         'content.xml',
-        'dados/grande.xml',
+        'data/big.xml',
         'aleatório/ção.bin',
-        'vazio.txt',
-        'pasta/',
+        'empty.txt',
+        'folder/',
       ]);
       expect(a.entries[0].method, 0);
       expect(a.entries[0].lastModified, when);
       expect(a.find('content.xml')!.text, '<a>olá</a>');
-      final g = a.find('dados/grande.xml')!;
+      final g = a.find('data/big.xml')!;
       expect(g.method, 8);
       expectTrue(_sameBytes(g.content, big));
       expect(g.crc32, crc32(big));
       expectTrue(g.compressedSize < big.length ~/ 3);
       expect(a.find('aleatório/ção.bin')!.method, 0,
-          reason: 'incompressível deve ficar stored');
+          reason: 'incompressible data must stay stored');
       expectTrue(
           _sameBytes(a.find('aleatório/ção.bin')!.content, _random(5000, 3)));
-      expect(a.find('vazio.txt')!.content.length, 0);
-      expectTrue(a.find('pasta/')!.isDirectory);
-      expectTrue(!a.find('vazio.txt')!.isDirectory);
-      // Buscas tolerantes.
+      expect(a.find('empty.txt')!.content.length, 0);
+      expectTrue(a.find('folder/')!.isDirectory);
+      expectTrue(!a.find('empty.txt')!.isDirectory);
+      // Lenient lookups.
       expectTrue(a.contains('CONTENT.XML'));
-      expectTrue(a.contains('/dados/grande.xml'));
-      expectTrue(a.contains(r'Dados\Grande.xml'));
-      expectTrue(!a.contains('nada.xml'));
+      expectTrue(a.contains('/data/big.xml'));
+      expectTrue(a.contains(r'Data\Big.xml'));
+      expectTrue(!a.contains('missing.xml'));
       expect(a.find(r'\aleatório\ção.bin')?.name, 'aleatório/ção.bin');
       _externalValidate(zip, 'writer');
     });
-    test('CRC incorreto lança FormatException', () {
+    test('a wrong CRC throws FormatException', () {
       final w = ZipWriter()..addString('a.txt', 'conteúdo ' * 100);
       final zip = w.finish();
       final a = ZipArchive.decode(zip);
       final e = a.entries.single;
-      // Corrompe o CRC no diretório central e relê.
+      // Corrupts the CRC in the central directory and re-reads.
       final cd = zip.length - 22 - (46 + 5);
       expect(zip[cd] | (zip[cd + 1] << 8), 0x4b50);
       zip[cd + 16] ^= 0xFF;
@@ -454,45 +454,45 @@ void main() async {
       expectThrows(() => bad.content, 'CRC');
       expect(e.text, 'conteúdo ' * 100);
     });
-    test('ZIP64 e data descriptor (montado à mão)', () {
-      final data = _bytes('dados em um zip64');
+    test('ZIP64 and data descriptor (built by hand)', () {
+      final data = _bytes('data in a zip64');
       final a = ZipArchive.decode(_handmadeZip64('x/y.txt', data));
       expect(a.entries.length, 1);
       final e = a.entries.single;
       expect(e.name, 'x/y.txt');
       expect(e.uncompressedSize, data.length);
-      expect(e.text, 'dados em um zip64');
+      expect(e.text, 'data in a zip64');
     });
-    test('dados antes do ZIP (prefixo)', () {
+    test('data before the ZIP (prefix)', () {
       final w = ZipWriter()..addString('a.txt', 'abc');
       final zip = w.finish();
       final padded = Uint8List(zip.length + 100)
         ..setRange(100, 100 + zip.length, zip);
       expect(ZipArchive.decode(padded).find('a.txt')!.text, 'abc');
     });
-    test('nomes CP437 sem bit 11', () {
+    test('CP437 names without bit 11', () {
       final w = ZipWriter()..addString('x.txt', 'ok');
       final zip = w.finish();
-      // Troca o nome "x" por 0x87 (ç em CP437) no local e no central.
+      // Replaces the name "x" with 0x87 (ç in CP437) in the local and central headers.
       zip[30] = 0x87;
       final cd = zip.length - 22 - (46 + 5);
       zip[cd + 46] = 0x87;
       expect(ZipArchive.decode(zip).entries.single.name, 'ç.txt');
     });
-    test('arquivo inválido lança FormatException', () {
+    test('an invalid file throws FormatException', () {
       expectThrows(() => ZipArchive.decode(Uint8List(10)));
       expectThrows(() => ZipArchive.decode(_random(1000, 1)));
     });
   });
 
-  group('ODS de amostra', () {
+  group('sample ODS', () {
     final file = File(_odsPath);
     if (!file.existsSync()) {
       stdout
-          .writeln('AVISO: $_odsPath não encontrado; testes do ODS ignorados');
+          .writeln('WARNING: $_odsPath not found; ODS tests skipped');
       return;
     }
-    test('lê todas as entradas com CRC correto', () {
+    test('reads every entry with a correct CRC', () {
       final bytes = file.readAsBytesSync();
       final a = ZipArchive.decode(bytes);
       expect(a.entries.first.name, 'mimetype');
@@ -500,7 +500,7 @@ void main() async {
           'application/vnd.oasis.opendocument.spreadsheet');
       expectTrue(a.entries.length >= 8);
       for (final e in a.entries) {
-        final c = e.content; // confere CRC e tamanho
+        final c = e.content; // checks CRC and size
         expect(c.length, e.uncompressedSize, reason: e.name);
       }
       final content = a.find('content.xml')!;
@@ -510,11 +510,11 @@ void main() async {
       expectTrue(a.contains('META-INF/manifest.xml'));
       final png = a.entries.firstWhere((e) => e.name.startsWith('Pictures/'));
       expect(png.content.sublist(1, 4), ascii.encode('PNG'));
-      // Confere contra o zlib do SDK.
+      // Checks against the SDK zlib.
       expectTrue(_sameBytes(content.content,
           Uint8List.fromList(ZLibCodec(raw: true).decode(content.rawData))));
     });
-    test('copia todas as entradas com addEntry e relê', () {
+    test('copies every entry with addEntry and re-reads', () {
       final bytes = file.readAsBytesSync();
       final a = ZipArchive.decode(bytes);
       final w = ZipWriter();
@@ -524,7 +524,7 @@ void main() async {
       final zip = w.finish();
       final b = ZipArchive.decode(zip);
       expect(b.entries.length, a.entries.length);
-      // mimetype primeiro, stored e sem extra field.
+      // mimetype first, stored and with no extra field.
       expect(zip[8], 0);
       expect(zip[28] | (zip[29] << 8), 0);
       for (var i = 0; i < a.entries.length; i++) {
@@ -539,9 +539,9 @@ void main() async {
         expectTrue(_sameBytes(y.rawData, x.rawData), x.name);
         expectTrue(_sameBytes(y.content, x.content), x.name);
       }
-      _externalValidate(zip, 'ods_copia');
+      _externalValidate(zip, 'ods_copy');
     });
-    test('recomprime content.xml e grava ODS novo', () {
+    test('recompresses content.xml and writes a new ODS', () {
       final a = ZipArchive.decode(file.readAsBytesSync());
       final w = ZipWriter();
       for (final e in a.entries) {
@@ -557,7 +557,7 @@ void main() async {
       final b = ZipArchive.decode(zip);
       expectTrue(_sameBytes(
           b.find('content.xml')!.content, a.find('content.xml')!.content));
-      _externalValidate(zip, 'ods_recomprimido');
+      _externalValidate(zip, 'ods_recompressed');
     });
   });
 

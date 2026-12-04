@@ -1,18 +1,17 @@
 part of 'ssf.dart';
 
 // ===========================================================================
-// Formatação de números (write_num / write_num_flt / write_num_int do SSF).
+// Number formatting (SSF's write_num / write_num_flt / write_num_int).
 //
-// No SheetJS cada chamada testa ~20 expressões regulares sobre a string do
-// formato. Como a escolha do ramo depende só do formato, aqui ela é feita uma
-// única vez por string de formato e guardada num "plano" (_FltPlan/_IntPlan),
-// com os grupos capturados já extraídos. A execução reproduz o JS à risca.
+// In SheetJS each call tests ~20 regular expressions against the format
+// string. Since the branch choice depends only on the format, here it is made
+// once per format string and stored in a "plan" (_FltPlan/_IntPlan), with the
+// captured groups already extracted. Execution reproduces the JS exactly.
 //
-// `isStr` indica que o valor original era uma *string* do JS (ex.: "TRUE" ou
-// "12" vindo de uma seção de texto). Nesse caso as operações aritméticas usam
-// ToNumber(valor) — como o JS faria por coerção — mas `toFixed` e
-// `toExponential` lançam TypeError (string não tem esses métodos), e
-// `(val|0) === val` nunca é verdadeiro.
+// `isStr` means the original value was a JS *string* (e.g. "TRUE" or "12"
+// coming from a text section). In that case arithmetic uses ToNumber(value),
+// as JS coercion would, but `toFixed` and `toExponential` throw TypeError
+// (strings do not have those methods), and `(val|0) === val` is never true.
 // ===========================================================================
 
 /// Error equivalent to the JS `TypeError` at points where SheetJS breaks.
@@ -169,23 +168,23 @@ List<double> _frac(double x, double dmax, bool mixed) {
 }
 
 // ---------------------------------------------------------------------------
-// Planos
+// Plans
 // ---------------------------------------------------------------------------
 
 enum _K {
-  cm, // termina em ',' (divide por 1000^k)
-  pct, // contém '%'
-  exp, // contém 'E'
-  dollar, // começa com '$'
+  cm, // ends with ',' (divides by 1000^k)
+  pct, // contains '%'
+  exp, // contains 'E'
+  dollar, // starts with '$'
   zeros, // ^00+$
   hashq, // ^[#?]+$
-  frac1, // # ?/N (denominador fixo)
+  frac1, // # ?/N (fixed denominator)
   hash0, // ^#+0+$
   dec1, // ^#*0*\.([0#]+)
   dot, // ^(0*)\.(#*)$
   commaInt, // ^#{1,3},##0(\.?)$
   commaDec, // ^#,##0\.([#0]*0)$
-  rec, // reprocessa com outro formato
+  rec, // reprocesses with another format
   dash, // ^([0#]+)(\\?-([0#]+))+$
   phone, // (###) ###-####
   frac2, // ^([#0?]+)( ?)\/( ?)([#0?]+)
@@ -194,7 +193,7 @@ enum _K {
   fixed, // ^([#0?]+)\.([#0]+)$
   zz000, // ^00,000\.([#0]*0)$
   swComma, // "###,###" "##,###" "#,###"
-  recStrip0, // reprocessa e troca ^0. por .
+  recStrip0, // reprocesses and replaces ^0. with .
   intDefault, // write_num_int: \.[0#?]*$
   error,
 }
@@ -204,7 +203,7 @@ class _Plan {
   String s1 = '', s2 = '', s3 = '', s4 = '';
   int n1 = 0, n2 = 0;
   bool b1 = false;
-  _NumFmt? sub; // formato do ramo recursivo
+  _NumFmt? sub; // format of the recursive branch
   _NumFmt? sub2;
   Object? err;
   _Plan(this.k);
@@ -257,7 +256,7 @@ final RegExp _reIntDefault = RegExp(r'\.[0#?]*$');
 _Plan? _buildCommonHead(String fmt) {
   final len = fmt.length;
   if (len > 0 && fmt.codeUnitAt(len - 1) == 44) {
-    // write_num_cm: idx-1 pode virar -1 (charCodeAt → NaN), parando o laço.
+    // write_num_cm: idx-1 may become -1 (charCodeAt → NaN), ending the loop.
     var idx = len - 1;
     while (idx - 1 >= 0 && fmt.codeUnitAt(idx - 1) == 44) {
       --idx;
@@ -418,7 +417,7 @@ _Plan _buildTail(String fmt, bool flt) {
 }
 
 // ---------------------------------------------------------------------------
-// Execução
+// Execution
 // ---------------------------------------------------------------------------
 
 /// `write_num(type, fmt, val)`.
@@ -493,7 +492,7 @@ String _frac3Branch(_Plan p, double aval, String sign) {
   var ri = l1 > l4 ? l1 : l4;
   if (ri > 7) ri = 7;
   final ff = _frac(aval, jsPow10(ri) - 1, true);
-  // ff[0] || (ff[1] ? "" : "0")  — 0 e NaN são "falsy"
+  // ff[0] || (ff[1] ? "" : "0")  (0 and NaN are falsy)
   final f0 = ff[0], f1 = ff[1];
   final f1Truthy = f1 != 0 && !f1.isNaN;
   final lead = (f0 != 0 && !f0.isNaN) ? jsNumToString(f0) : (f1Truthy ? '' : '0');
@@ -503,7 +502,7 @@ String _frac3Branch(_Plan p, double aval, String sign) {
 String _dashBranch(_Plan p, String inner) {
   final o = _strrev(inner);
   var ri = 0;
-  final t = p.s1; // já invertido
+  final t = p.s1; // already reversed
   final sb = StringBuffer();
   for (var i = 0; i < t.length; ++i) {
     final c = t.codeUnitAt(i);
@@ -605,9 +604,9 @@ String _writeNumFlt(_NumFmt nf, double val, bool isStr) {
       if (val < 0) return '-${_writeNumFlt(nf, -val, false)}';
       final n = p.n1;
       if (val < 4503599627370496 && n <= 15) {
-        // Caminho rápido (val finito, >= 0): `carry` e `dec` calculam o mesmo
-        // `r = Math.round(frac * 10^n)`; há vai-um quando r tem mais de n
-        // dígitos, isto é, r >= 10^n (r é inteiro, 0 <= r <= 10^n).
+        // Fast path (finite val, >= 0): `carry` and `dec` compute the same
+        // `r = Math.round(frac * 10^n)`; there is a carry when r has more than
+        // n digits, i.e. r >= 10^n (r is an integer, 0 <= r <= 10^n).
         final fl = jsFloor(val);
         final r = jsRound((val - fl) * jsPow10(n));
         final over = r >= jsPow10(n);

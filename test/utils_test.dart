@@ -1,5 +1,5 @@
-// Testes de XLSX.utils e de ida e volta em todos os formatos de escrita.
-// Uso: dart run test/utils_test.dart
+// Tests for XLSX.utils and round trips through every write format.
+// Usage: dart run test/utils_test.dart
 import 'dart:convert';
 import 'dart:io';
 
@@ -33,8 +33,8 @@ WorkBook _sample() {
 }
 
 void main() async {
-  group('endereços', () {
-    test('colunas e células', () {
+  group('addresses', () {
+    test('columns and cells', () {
       expect(encodeCol(0), 'A');
       expect(encodeCol(25), 'Z');
       expect(encodeCol(26), 'AA');
@@ -49,7 +49,7 @@ void main() async {
   });
 
   group('aoa / json', () {
-    test('aoaToSheet e sheetToJson', () {
+    test('aoaToSheet and sheetToJson', () {
       final ws = u.aoaToSheet([
         ['a', 'b'],
         [1, 'x'],
@@ -76,7 +76,7 @@ void main() async {
       ]);
     });
 
-    test('jsonToSheet com cabeçalho e origem', () {
+    test('jsonToSheet with header and origin', () {
       final ws = u.jsonToSheet([
         {'nome': 'Ana', 'idade': 31},
         {'nome': 'Bia', 'cidade': 'Rio'},
@@ -88,7 +88,7 @@ void main() async {
       expect(u.sheetToCsv(ws), 'nome,idade,cidade\nAna,31,\nBia,,Rio\nfim,,');
     });
 
-    test('datas em aoa usam o formato padrão', () {
+    test('dates in aoa use the default format', () {
       final ws = u.aoaToSheet([
         [DateTime.utc(2023, 1, 26)]
       ]);
@@ -103,8 +103,8 @@ void main() async {
     });
   });
 
-  group('csv / txt / html / fórmulas', () {
-    test('sheetToCsv escapa aspas, separadores e quebras', () {
+  group('csv / txt / html / formulas', () {
+    test('sheetToCsv escapes quotes, separators and line breaks', () {
       final ws = u.aoaToSheet([
         ['a,b', 'c"d', 'e\nf', 1.5, true]
       ]);
@@ -113,7 +113,7 @@ void main() async {
       expect(u.sheetToTxt(ws), 'a,b\t"c""d"\t"e\nf"\t1.5\tTRUE');
     });
 
-    test('csv → planilha detecta separador, números e datas', () {
+    test('csv → sheet detects separator, numbers and dates', () {
       final wb = XLSX.read(utf8.encode('nome;valor;data\nAna;1.234,5;01/02/2023\nBia;7;x'));
       final ws = wb.sheets[wb.sheetNames.first]!;
       expect(ws['A2']!.v, 'Ana');
@@ -130,21 +130,21 @@ void main() async {
       expect(u.sheetToFormulae(ws), ['A1=1', 'B1=2', 'C1=A1+B1']);
     });
 
-    test('html ida e volta', () {
+    test('html round trip', () {
       final ws = _sample().sheets['Dados']!;
       final html = u.sheetToHtml(ws);
-      expectTrue(html.contains('<table'), 'tabela');
+      expectTrue(html.contains('<table'), 'table');
       final wb2 = XLSX.read(utf8.encode(html));
       final ws2 = wb2.sheets[wb2.sheetNames.first]!;
       expect(ws2['A1']!.v, 'Nome');
       expect(ws2['B2']!.v, 31);
-      expectTrue(ws2.merges.any((m) => encodeRange(m) == 'A8:C9'), 'mesclagem');
+      expectTrue(ws2.merges.any((m) => encodeRange(m) == 'A8:C9'), 'merge');
     });
   });
 
-  group('escrita e releitura', () {
+  group('write and re-read', () {
     for (final bt in [BookType.xlsx, BookType.ods, BookType.fods]) {
-      test('${bt.name}: valores, fórmulas, links, comentários e mesclagens', () {
+      test('${bt.name}: values, formulas, links, comments and merges', () {
         final wb = _sample();
         final bytes = XLSX.write(wb, WriteOptions(bookType: bt));
         final back = XLSX.read(bytes);
@@ -166,29 +166,29 @@ void main() async {
         expect(ws['A6']!.w, '#DIV/0!');
         expect(ws['A2']!.l?.target, 'https://example.com/a?b=1&c=2');
         expect(ws['B2']!.c?.first.t, 'idade conferida');
-        expectTrue(ws.merges.any((m) => encodeRange(m) == 'A8:C9'), 'mesclagem');
+        expectTrue(ws.merges.any((m) => encodeRange(m) == 'A8:C9'), 'merge');
         expect(u.sheetToCsv(back.sheets['Segunda planilha']), 'x\n1');
       });
     }
 
-    test('csv e txt', () {
+    test('csv and txt', () {
       final wb = _sample();
       final csv = utf8.decode(XLSX.write(wb, const WriteOptions(bookType: BookType.csv)));
       expect(csv.split('\n').first, 'Nome,Idade,Ativo,Nascimento,Saldo,');
       final txt = XLSX.write(wb, const WriteOptions(bookType: BookType.txt));
-      expect([txt[0], txt[1]], [0xFF, 0xFE]); // UTF-16LE com BOM
+      expect([txt[0], txt[1]], [0xFF, 0xFE]); // UTF-16LE with BOM
     });
 
-    test('xlsx com sharedStrings e sem compressão', () {
+    test('xlsx with sharedStrings and no compression', () {
       final wb = _sample();
       final bytes = XLSX.write(wb, const WriteOptions(bookSST: true, compression: false));
       final back = XLSX.read(bytes);
       expect(back.sheets['Dados']!['A4']!.v, 'Ça, ção\nnova linha');
     });
 
-    test('a amostra.ods sobrevive a ods → xlsx → ods', () {
-      // compara tipo e valor; o texto exibido (w) pode mudar, como no SheetJS,
-      // porque o formato "@" de células de data é regravado no xlsx.
+    test('amostra.ods survives ods → xlsx → ods', () {
+      // compares type and value; the displayed text (w) may change, as in
+      // SheetJS, because the "@" format of date cells is rewritten in xlsx.
       final orig = XLSX.read(File('test/fixtures/amostra.ods').readAsBytesSync());
       final viaXlsx = XLSX.read(XLSX.write(orig));
       final viaOds = XLSX.read(XLSX.write(viaXlsx, const WriteOptions(bookType: BookType.ods)));
@@ -208,12 +208,12 @@ void main() async {
     });
   });
 
-  group('validação cruzada com o SheetJS (Node)', () {
+  group('cross-validation with SheetJS (Node)', () {
     final lib = Platform.environment['SHEETJS_LIB'];
     for (final bt in [BookType.xlsx, BookType.ods, BookType.fods]) {
-      test('SheetJS lê o ${bt.name} gerado pelo port', () {
+      test('SheetJS reads the ${bt.name} generated by the port', () {
         if (lib == null) {
-          stdout.writeln('  (pulado: defina SHEETJS_LIB com o caminho de xlsx.full.min.js)');
+          stdout.writeln('  (skipped: set SHEETJS_LIB to the path of xlsx.full.min.js)');
           return;
         }
         final wb = _sample();
@@ -230,7 +230,7 @@ void main() async {
           ], environment: {'TZ': 'UTC'}, stdoutEncoding: utf8, stderrEncoding: utf8);
           expect(r.exitCode, 0, reason: '${r.stderr}');
           final csvs = (jsonDecode(r.stdout as String) as List).cast<String>();
-          // os dois leitores devem ver o mesmo conteúdo no arquivo do port
+          // both readers must see the same content in the port's file
           final mine = XLSX.read(bytes);
           expect(csvs, [for (final n in mine.sheetNames) u.sheetToCsv(mine.sheets[n])]);
         } finally {

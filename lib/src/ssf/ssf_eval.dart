@@ -1,46 +1,46 @@
 part of 'ssf.dart';
 
 // ===========================================================================
-// eval_fmt do SSF, dividido em "compilação" (feita uma vez por seção de
-// formato e guardada em cache) e "renderização" (feita a cada valor).
+// SSF's eval_fmt, split into "compilation" (done once per format section and
+// cached) and "rendering" (done for each value).
 //
-// O eval_fmt original tem 4 fases:
-//   1. tokenização (com retornos antecipados "" quando a data é inválida);
-//   2. varredura de partes de data/hora e arredondamento do tempo;
-//   3. substituição dos campos de data e junção dos tokens numéricos;
-//   4. distribuição dos dígitos do número pelos tokens.
-// A tokenização e a junção da fase 3 dependem só do texto do formato, de
-// `flen === 1` e de a data (`dt`) existir ou não — então são pré-calculadas.
+// The original eval_fmt has 4 phases:
+//   1. tokenization (with early "" returns when the date is invalid);
+//   2. scan of the date/time parts and rounding of the time;
+//   3. substitution of the date fields and merging of the numeric tokens;
+//   4. distribution of the number's digits across the tokens.
+// Tokenization and the phase 3 merge depend only on the format text, on
+// `flen === 1` and on whether the date (`dt`) exists, so they are precomputed.
 // ===========================================================================
 
-// Tipos de token: o código do caractere usado como `t` no JS.
+// Token types: the code of the character used as `t` in the JS.
 const int _tt = 116; // 't' literal
-const int _tT = 84; // 'T' texto dinâmico
+const int _tT = 84; // 'T' dynamic text
 const int _tG = 71; // 'G' General
 const int _tX = 88; // 'X' B1/B2
 const int _tm = 109, _td = 100, _ty = 121, _th = 104, _tH = 72, _tM = 77;
 const int _ts = 115, _te = 101, _tg = 103, _tb = 98, _tZ = 90;
-const int _tn = 110; // 'n' número
+const int _tn = 110; // 'n' number
 const int _tQ = 63; // '?'
 const int _tLP = 40, _tRP = 41; // '(' ')'
 const int _tSp = 32; // ' '
-const int _tDig = 68; // 'D' dígitos literais
-const int _tSemi = 59; // ';' removido
+const int _tDig = 68; // 'D' literal digits
+const int _tSemi = 59; // ';' removed
 
-// Tipos de valor dinâmico de um token.
+// Dynamic value types of a token.
 const int _dynNone = 0;
-const int _dynDate = 1; // escreve campo de data (SSF_write_date)
+const int _dynDate = 1; // writes a date field (SSF_write_date)
 const int _dynGeneral = 2; // SSF_general(v)
-const int _dynText = 3; // '@' → o próprio valor
-const int _dynAmPm = 4; // AM/PM, A/P, 上午/下午 (depende de dt.H)
+const int _dynText = 3; // '@' → the value itself
+const int _dynAmPm = 4; // AM/PM, A/P, 上午/下午 (depends on dt.H)
 
-// Eventos que calculam `dt` durante a tokenização.
-const int _evDate = 0; // letra de data: if(v<0) return ""; dt nulo → ""
-const int _evB1 = 1; // B1: dt nulo → ""
-const int _evB2 = 2; // B2 (calendário hijri): dt nulo → ""
-const int _evAbs = 3; // [h] [m] [s]: dt nulo → ""
-const int _evAmPm = 4; // AM/PM etc.: dt nulo → ""
-const int _evALit = 5; // 'A'/'a' literal: calcula dt mas não retorna
+// Events that compute `dt` during tokenization.
+const int _evDate = 0; // date letter: if(v<0) return ""; null dt → ""
+const int _evB1 = 1; // B1: null dt → ""
+const int _evB2 = 2; // B2 (Hijri calendar): null dt → ""
+const int _evAbs = 3; // [h] [m] [s]: null dt → ""
+const int _evAmPm = 4; // AM/PM etc.: null dt → ""
+const int _evALit = 5; // literal 'A'/'a': computes dt but does not return
 
 /// Date code (equivalent to the object from SSF_parse_date_code), mutable and
 /// with H/M/S/T/u as doubles to reproduce the JS even with NaN.
@@ -105,13 +105,13 @@ _DC? _parseDateCode(double v, bool date1904, bool b2) {
       ..q = 6;
   } else {
     if (date > 60) --date;
-    // 1 = 01/01/1900, que está 25567 dias antes de 01/01/1970.
+    // 1 = 1900-01-01, which is 25567 days before 1970-01-01.
     final z = date - 1 - 25567;
     _civil(z, out);
-    var dow = (z + 4) % 7; // 01/01/1970 foi quinta-feira (4)
+    var dow = (z + 4) % 7; // 1970-01-01 was a Thursday (4)
     if (date < 60) dow = (dow + 6) % 7;
     if (b2) {
-      // SSF_fix_hijri: ano -= 581; `date < 60` compara o Date (ms) com 60.
+      // SSF_fix_hijri: year -= 581; `date < 60` compares the Date (ms) with 60.
       out.y -= 581;
       dow = (z + 4) % 7;
       if (z * 86400000 < 60) dow = (dow + 6) % 7;
@@ -125,7 +125,7 @@ _DC? _parseDateCode(double v, bool date1904, bool b2) {
       ..M = ((t ~/ 60) % 60).toDouble()
       ..H = (t ~/ 3600).toDouble();
   } else {
-    // Entrada NaN: o JS propaga NaN para S, M e H.
+    // NaN input: the JS propagates NaN to S, M and H.
     out
       ..S = double.nan
       ..M = double.nan
@@ -295,7 +295,7 @@ const String _defaultChars = ",\$-+/():!^&'~{}<>=€acfijklopqrtuvwxzP";
 bool _fmtIsDate(String fmt) {
   var i = 0;
   final len = fmt.length;
-  // charAt fora da faixa devolve "" — e "abc".indexOf("") é 0 (verdadeiro).
+  // An out-of-range charAt returns "", and "abc".indexOf("") is 0 (truthy).
   String ch(int k) => (k >= 0 && k < len) ? fmt[k] : '';
   while (i < len) {
     final c = fmt[i];
@@ -664,7 +664,7 @@ _Tok _tokenize(String fmt, bool flen1, bool dtOk) {
     return res;
   }
 
-  // ---- Fase 2: partes de data/hora (varredura de trás para frente) ----
+  // ---- Phase 2: date/time parts (scanned back to front) ----
   var bt = 0, ss0 = 0;
   lst = _tt;
   for (var k = out.length - 1; k >= 0; --k) {
@@ -706,7 +706,7 @@ _Tok _tokenize(String fmt, bool flen1, bool dtOk) {
     ..bt = bt
     ..ss0 = ss0;
 
-  // ---- Fase 3 (parte estática): datas viram 't', números são juntados ----
+  // ---- Phase 3 (static part): dates become 't', numbers are merged ----
   final nstr = StringBuffer();
   final dcode = List<int>.filled(out.length, 0);
   for (var k = 0; k < out.length; ++k) {
@@ -759,7 +759,7 @@ _Tok _tokenize(String fmt, bool flen1, bool dtOk) {
         tk.t = _tt;
     }
   }
-  // Tokens 'g' (era) não são tratados pelo SheetJS: ficam com o texto.
+  // 'g' (era) tokens are not handled by SheetJS: they keep their text.
   for (final tk in out) {
     if (tk.t == _tg) tk.dyn = _dynNone;
   }

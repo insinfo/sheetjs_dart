@@ -180,7 +180,7 @@ class ZipEntry {
     final cached = _content;
     if (cached != null) return cached;
     if ((_flags & _flagEncrypted) != 0) {
-      throw FormatException('Entrada ZIP criptografada não suportada: $name');
+      throw FormatException('Encrypted ZIP entry not supported: $name');
     }
     final Uint8List data;
     if (method == 0) {
@@ -192,14 +192,14 @@ class ZipEntry {
           expectedSize: uncompressedSize);
     } else {
       throw FormatException(
-          'Método de compressão ZIP não suportado ($method): $name');
+          'Unsupported ZIP compression method ($method): $name');
     }
     if (data.length != uncompressedSize) {
-      throw FormatException('Tamanho incorreto na entrada ZIP $name: '
-          'esperado $uncompressedSize, obtido ${data.length}');
+      throw FormatException('Wrong size in ZIP entry $name: '
+          'expected $uncompressedSize, got ${data.length}');
     }
     if (crc.crc32(data) != crc32) {
-      throw FormatException('CRC-32 incorreto na entrada ZIP $name');
+      throw FormatException('Wrong CRC-32 in ZIP entry $name');
     }
     return _content = data;
   }
@@ -215,7 +215,7 @@ class ZipEntry {
   }
 
   @override
-  String toString() => 'ZipEntry($name, método $method, '
+  String toString() => 'ZipEntry($name, method $method, '
       '$compressedSize -> $uncompressedSize bytes)';
 }
 
@@ -241,9 +241,9 @@ class ZipArchive {
   static ZipArchive decode(Uint8List bytes) {
     final len = bytes.length;
     if (len < 22) {
-      throw const FormatException('Arquivo ZIP inválido: pequeno demais');
+      throw const FormatException('Invalid ZIP file: too small');
     }
-    // Localiza o registro "end of central directory" (pode haver comentário).
+    // Locate the "end of central directory" record (there may be a comment).
     var eocd = -1;
     final minPos = len - 22 - 0xffff < 0 ? 0 : len - 22 - 0xffff;
     for (var i = len - 22; i >= minPos; i--) {
@@ -258,12 +258,12 @@ class ZipArchive {
     }
     if (eocd < 0) {
       throw const FormatException(
-          'Arquivo ZIP inválido: diretório central não encontrado');
+          'Invalid ZIP file: central directory not found');
     }
     var count = _u16(bytes, eocd + 10);
     var cdSize = _u32(bytes, eocd + 12);
     var cdOffset = _u32(bytes, eocd + 16);
-    var cdEnd = eocd; // onde o diretório central deveria terminar
+    var cdEnd = eocd; // where the central directory should end
     if (count == _max16 || cdSize == _max32 || cdOffset == _max32) {
       final loc = eocd - 20;
       if (loc >= 0 && _u32(bytes, loc) == _sigZip64Locator) {
@@ -274,7 +274,7 @@ class ZipArchive {
           cdOffset = _u64(bytes, z + 48);
           cdEnd = z;
         } else {
-          // Dados prefixados: procura o registro ZIP64 logo antes do locator.
+          // Prefixed data: look for the ZIP64 record right before the locator.
           final z2 = loc - 56;
           if (z2 >= 0 && _u32(bytes, z2) == _sigZip64Eocd) {
             count = _u64(bytes, z2 + 32);
@@ -285,8 +285,8 @@ class ZipArchive {
         }
       }
     }
-    // Tolera bytes antes do ZIP (ex.: executável autoextraível): os
-    // deslocamentos são relativos ao início do ZIP, não do buffer.
+    // Tolerate bytes before the ZIP (e.g. a self-extracting executable): the
+    // offsets are relative to the start of the ZIP, not of the buffer.
     var shift = 0;
     if (count > 0 &&
         (cdOffset + 4 > len || _u32(bytes, cdOffset) != _sigCentral)) {
@@ -294,7 +294,7 @@ class ZipArchive {
       final p = cdOffset + shift;
       if (p < 0 || p + 4 > len || _u32(bytes, p) != _sigCentral) {
         throw const FormatException(
-            'Arquivo ZIP inválido: diretório central corrompido');
+            'Invalid ZIP file: corrupt central directory');
       }
     }
 
@@ -304,10 +304,10 @@ class ZipArchive {
       if (p + 46 > len || _u32(bytes, p) != _sigCentral) {
         if (n >= count) break;
         throw const FormatException(
-            'Arquivo ZIP inválido: registro do diretório central corrompido');
+            'Invalid ZIP file: corrupt central directory record');
       }
-      // Depois da quantidade declarada só continua se ainda houver registros
-      // (alguns geradores gravam a contagem módulo 65536 sem usar ZIP64).
+      // Past the declared count, continue only while records remain
+      // (some writers store the count modulo 65536 without using ZIP64).
       final madeBy = _u16(bytes, p + 4);
       final needed = _u16(bytes, p + 6);
       final flags = _u16(bytes, p + 8);
@@ -327,12 +327,12 @@ class ZipArchive {
       final next = extraStart + extraLen + commentLen;
       if (next > len) {
         throw const FormatException(
-            'Arquivo ZIP inválido: diretório central truncado');
+            'Invalid ZIP file: truncated central directory');
       }
       final nameBytes = Uint8List.sublistView(bytes, nameStart, extraStart);
       var name = _decodeName(nameBytes, (flags & _flagUtf8) != 0);
 
-      // Campos extras: ZIP64 (0x0001) e nome Unicode do Info-ZIP (0x7075).
+      // Extra fields: ZIP64 (0x0001) and Info-ZIP Unicode name (0x7075).
       var q = extraStart;
       final extraEnd = extraStart + extraLen;
       while (q + 4 <= extraEnd) {
@@ -366,17 +366,17 @@ class ZipArchive {
         q = de;
       }
 
-      // Cabeçalho local: só interessa para achar o início dos dados (os
-      // tamanhos valem os do diretório central, o que torna os data
-      // descriptors irrelevantes).
+      // Local header: only needed to find where the data starts (the sizes
+      // come from the central directory, which makes data descriptors
+      // irrelevant).
       final lh = localOffset + shift;
       if (lh < 0 || lh + 30 > len || _u32(bytes, lh) != _sigLocal) {
         throw FormatException(
-            'Arquivo ZIP inválido: cabeçalho local corrompido em $name');
+            'Invalid ZIP file: corrupt local header in $name');
       }
       final dataStart = lh + 30 + _u16(bytes, lh + 26) + _u16(bytes, lh + 28);
       if (dataStart + csize > len) {
-        throw FormatException('Arquivo ZIP inválido: dados truncados em $name');
+        throw FormatException('Invalid ZIP file: truncated data in $name');
       }
       entries.add(ZipEntry._(
         name: name,
@@ -490,7 +490,7 @@ class ZipWriter {
       crc32: entry.crc32,
       compressedSize: entry.compressedSize,
       uncompressedSize: entry.uncompressedSize,
-      // Mantém criptografia e opções do deflate; o restante é recalculado.
+      // Keep encryption and deflate options; the rest is recomputed.
       flags: entry._flags & 0x0007,
       dosTime: entry._dosTimeValue,
       dosDate: entry._dosDateValue,
@@ -538,7 +538,7 @@ class ZipWriter {
     final total = cdOffset + cdSize + (zip64 ? 56 + 20 : 0) + 22;
     final out = Uint8List(total);
 
-    // Cabeçalhos locais e dados.
+    // Local headers and data.
     for (var i = 0; i < n; i++) {
       final e = _entries[i];
       final nb = names[i];
@@ -571,7 +571,7 @@ class ZipWriter {
       out.setRange(p, p + e.compressedSize, e._src, e._dataStart);
     }
 
-    // Diretório central.
+    // Central directory.
     var p = cdOffset;
     for (var i = 0; i < n; i++) {
       final e = _entries[i];
@@ -600,9 +600,9 @@ class ZipWriter {
       _w32(out, p + 24, bigU ? _max32 : e.uncompressedSize);
       _w16(out, p + 28, nb.length);
       _w16(out, p + 30, k64 > 0 ? 4 + 8 * k64 : 0);
-      _w16(out, p + 32, 0); // comentário
-      _w16(out, p + 34, 0); // disco
-      _w16(out, p + 36, 0); // atributos internos
+      _w16(out, p + 32, 0); // comment
+      _w16(out, p + 34, 0); // disk
+      _w16(out, p + 36, 0); // internal attributes
       _w32(out, p + 38, e._externalAttributes);
       _w32(out, p + 42, bigO ? _max32 : off);
       p += 46;
@@ -630,7 +630,7 @@ class ZipWriter {
     if (zip64) {
       final z = p;
       _w32(out, p, _sigZip64Eocd);
-      _w64(out, p + 4, 44); // tamanho do restante do registro
+      _w64(out, p + 4, 44); // size of the rest of the record
       _w16(out, p + 12, 45);
       _w16(out, p + 14, 45);
       _w32(out, p + 16, 0);

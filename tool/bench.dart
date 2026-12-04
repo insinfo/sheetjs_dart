@@ -1,5 +1,5 @@
-// Benchmark das operações principais sobre a amostra fictícia (tool/gen_amostra.dart).
-// Uso: dart run tool/bench.dart [arquivo.ods] [repetições]
+// Benchmark of the main operations on the fake sample (tool/gen_amostra.dart).
+// Usage: dart run tool/bench.dart [file.ods] [repetitions]
 //      dart compile exe tool/bench.dart -o bench.exe && ./bench.exe
 import 'dart:io';
 import 'dart:typed_data';
@@ -21,27 +21,27 @@ void main(List<String> args) {
     'XLSX.write(xlsx)': () => xlsx = XLSX.write(wb),
     'XLSX.read(xlsx)': () => XLSX.read(xlsx),
     'XLSX.write(ods)': () => ods = XLSX.write(wb, const WriteOptions(bookType: BookType.ods)),
-    'XLSX.read(ods gerado)': () => XLSX.read(ods),
-    'sheetToJson (todas)': () {
+    'XLSX.read(generated ods)': () => XLSX.read(ods),
+    'sheetToJson (all sheets)': () {
       for (final n in wb.sheetNames) {
         u.sheetToJson(wb.sheets[n]);
       }
     },
-    'sheetToCsv (todas)': () {
+    'sheetToCsv (all sheets)': () {
       for (final n in wb.sheetNames) {
         u.sheetToCsv(wb.sheets[n]);
       }
     },
     'OdsDocument.open': () => doc = OdsDocument.open(bytes),
-    'OdsDocument: 1 edição + save': () {
+    'OdsDocument: 1 edit + save': () {
       doc.sheet('Produtos')!.setValue('A2', 'x');
       doc.save();
     },
   };
 
-  stdout.writeln('${bytes.length ~/ 1024} KiB, melhor de $reps execuções:');
+  stdout.writeln('${bytes.length ~/ 1024} KiB, best of $reps runs:');
   for (final e in cases.entries) {
-    e.value(); // aquecimento
+    e.value(); // warm-up
     var best = 1 << 62;
     for (var i = 0; i < reps; i++) {
       final sw = Stopwatch()..start();
