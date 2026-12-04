@@ -1,0 +1,6 @@
+* text=auto eol=lf
+*.ods binary
+*.xlsx binary
+*.png binary
+# fixtures: bytes exatos (o CI confere que o gerador as reproduz)
+test/fixtures/** -text

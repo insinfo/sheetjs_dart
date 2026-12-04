@@ -1,0 +1,109 @@
+nome,idade,saldo,cadastro,ativo,cidade,observação »
+Carla Duarte,37,544.6,04/18/2028,FALSE,Campo Ameno,ok
+Úrsula Esteves,31,796.58,05/02/2027,FALSE,Ribeira Funda,"vírgula, no meio"
+Gabriela Ferreira,33,-35.87,03/31/2026,TRUE,Lagoa Serena,ok
+Vítor Almeida,46,733.37,03/09/2026,TRUE,Monte Alvo,"aspas ""duplas"""
+Tiago Lacerda,35,-316.71,03/19/2027,FALSE,Porto Celeste,ok
+Sônia Barbosa,77,777.49,03/11/2028,TRUE,Conceição da Bruma,"quebra
+de linha"
+João Queiroz,76,378.12,06/12/2026,FALSE,São Teodoro do Leste,
+Renato Ishikawa,27,-254.64,01/11/2027,TRUE,São Teodoro do Leste,ok
+Hélio Esteves,23,-197.06,01/28/2026,FALSE,Água Branca do Sul,ok
+Ana Prado,33,-230.03,01/10/2026,TRUE,Água Branca do Sul,"vírgula, no meio"
+Renato Ishikawa,64,786.89,06/01/2027,TRUE,Campo Ameno,ok
+Sônia O'Neill,63,911.74,04/12/2028,FALSE,Porto Celeste,"aspas ""duplas"""
+Ana Gonçalves,60,1374.23,02/17/2027,TRUE,Água Branca do Sul,ok
+Bruno Ishikawa,33,1084.5,05/11/2028,TRUE,Vila Aurora,"quebra
+de linha"
+Sônia Junqueira,68,265.46,03/10/2027,FALSE,Ribeira Funda,
+Marcos Hartmann,55,386.69,07/02/2027,TRUE,Ribeira Funda,ok
+Íris Ferreira,19,734.97,05/31/2027,FALSE,Ribeira Funda,ok
+Tiago Duarte,62,235.69,05/20/2028,TRUE,Vila Aurora,"vírgula, no meio"
+Elisa Lacerda,55,1250.33,05/25/2027,TRUE,Monte Alvo,ok
+Sônia O'Neill,22,7.31,11/09/2027,FALSE,Campo Ameno,"aspas ""duplas"""
+Lúcia Nogueira,38,1458,12/12/2026,TRUE,Campo Ameno,ok
+Íris Esteves,77,719.22,12/20/2027,FALSE,Lagoa Serena,"quebra
+de linha"
+Marcos Almeida,24,697.37,10/28/2027,FALSE,Campo Ameno,
+Gabriela Ishikawa,54,572.19,01/04/2028,FALSE,Conceição da Bruma,ok
+João O'Neill,20,-380.71,06/03/2026,TRUE,Porto Celeste,ok
+Diego Hartmann,40,442.38,02/07/2026,TRUE,Monte Alvo,"vírgula, no meio"
+Tiago Gonçalves,43,458.17,02/13/2028,FALSE,Ribeira Funda,ok
+Marcos Esteves,36,142.12,01/17/2027,FALSE,Ribeira Funda,"aspas ""duplas"""
+Vítor Ferreira,75,1078.19,12/14/2026,FALSE,Água Branca do Sul,ok
+Diego Lacerda,62,-224.05,05/15/2028,TRUE,Água Branca do Sul,"quebra
+de linha"
+Diego Monteiro,18,196.44,08/16/2027,FALSE,São Teodoro do Leste,
+Paula Hartmann,76,545.55,07/06/2026,FALSE,São Teodoro do Leste,ok
+Paula Almeida,63,-179.42,04/28/2026,FALSE,Porto Celeste,ok
+Diego Nogueira,37,763.38,01/25/2026,TRUE,Conceição da Bruma,"vírgula, no meio"
+Otávio Barbosa,34,1423.46,07/05/2027,TRUE,Vila Aurora,ok
+Renato Lacerda,50,-237.04,01/23/2027,FALSE,Vila Aurora,"aspas ""duplas"""
+Elisa Junqueira,62,787.41,09/09/2027,FALSE,Lagoa Serena,ok
+Elisa Barbosa,27,-195.78,02/20/2026,TRUE,São Teodoro do Leste,"quebra
+de linha"
+Fábio Ishikawa,37,305.67,05/22/2028,TRUE,Água Branca do Sul,
+Otávio Barbosa,70,1121.18,10/18/2026,TRUE,Lagoa Serena,ok
+Gabriela Barbosa,38,-167.06,01/25/2027,TRUE,Água Branca do Sul,ok
+Otávio Gonçalves,28,316.08,04/29/2026,FALSE,Porto Celeste,"vírgula, no meio"
+Tiago Ishikawa,18,-0.35,03/23/2027,FALSE,Porto Celeste,ok
+Gabriela Esteves,51,-44.95,10/08/2026,FALSE,Monte Alvo,"aspas ""duplas"""
+Paula Prado,39,1458.79,03/01/2028,TRUE,São Teodoro do Leste,ok
+Lúcia Cardoso,33,419.29,01/22/2026,FALSE,Monte Alvo,"quebra
+de linha"
+Elisa Cardoso,21,573.23,05/18/2026,FALSE,Porto Celeste,
+Vítor O'Neill,66,1464.53,09/23/2026,TRUE,Campo Ameno,ok
+Otávio Gonçalves,46,634.55,03/25/2027,TRUE,São Teodoro do Leste,ok
+Ana Esteves,59,509.92,01/23/2027,TRUE,Ribeira Funda,"vírgula, no meio"
+Úrsula Ferreira,30,539.68,12/19/2026,FALSE,Conceição da Bruma,ok
+Diego Gonçalves,24,1082.33,07/17/2027,TRUE,Ribeira Funda,"aspas ""duplas"""
+Úrsula Prado,75,971.18,05/05/2026,TRUE,Lagoa Serena,ok
+Fábio Gonçalves,65,1429.83,04/16/2026,TRUE,Água Branca do Sul,"quebra
+de linha"
+Fábio Prado,40,-400.05,02/19/2028,TRUE,Lagoa Serena,
+Carla Cardoso,40,1446.55,12/22/2027,FALSE,Lagoa Serena,ok
+Tiago Barbosa,46,-28.4,04/19/2028,FALSE,Conceição da Bruma,ok
+Marcos Nogueira,63,387.61,10/25/2026,FALSE,São Teodoro do Leste,"vírgula, no meio"
+Sônia Hartmann,60,865.6,09/05/2027,FALSE,Ribeira Funda,ok
+Vítor Ferreira,25,1117.87,02/13/2028,FALSE,Lagoa Serena,"aspas ""duplas"""
+Lúcia Ferreira,51,1387.73,03/22/2027,TRUE,Porto Celeste,ok
+Diego Lacerda,31,1166.73,06/14/2027,TRUE,Conceição da Bruma,"quebra
+de linha"
+Íris Junqueira,68,479.25,07/08/2027,TRUE,Monte Alvo,
+Diego Nogueira,69,883.5,07/12/2027,TRUE,Ribeira Funda,ok
+João O'Neill,57,438.7,09/04/2026,TRUE,Lagoa Serena,ok
+Marcos Cardoso,43,1249.08,06/19/2028,TRUE,Lagoa Serena,"vírgula, no meio"
+Ana Queiroz,37,604.41,07/27/2026,TRUE,Lagoa Serena,ok
+Renato Lacerda,31,-29.36,03/08/2027,TRUE,Monte Alvo,"aspas ""duplas"""
+Tiago Ferreira,32,875.49,09/02/2027,FALSE,Vila Aurora,ok
+Elisa Prado,39,864.09,05/15/2027,TRUE,Monte Alvo,"quebra
+de linha"
+Carla Esteves,52,-214.19,01/07/2027,TRUE,Ribeira Funda,
+Vítor Hartmann,73,-242.01,02/11/2026,FALSE,Ribeira Funda,ok
+Paula Cardoso,48,12.38,10/08/2027,TRUE,Lagoa Serena,ok
+Úrsula Barbosa,25,689.83,03/12/2027,FALSE,Água Branca do Sul,"vírgula, no meio"
+Gabriela Lacerda,54,317.89,06/05/2026,FALSE,Campo Ameno,ok
+Úrsula Lacerda,19,1454.34,04/06/2027,FALSE,São Teodoro do Leste,"aspas ""duplas"""
+Carla Lacerda,44,1191.13,08/14/2027,TRUE,Conceição da Bruma,ok
+Marcos Hartmann,25,629.59,08/09/2027,FALSE,Monte Alvo,"quebra
+de linha"
+Úrsula Hartmann,27,-372.78,12/05/2027,TRUE,São Teodoro do Leste,
+Renato Lacerda,67,616.84,05/06/2027,FALSE,Lagoa Serena,ok
+Tiago Esteves,18,528.86,06/09/2028,FALSE,Porto Celeste,ok
+Ana Queiroz,77,-316.34,05/13/2027,TRUE,São Teodoro do Leste,"vírgula, no meio"
+Úrsula Hartmann,73,-74.54,02/08/2027,FALSE,Água Branca do Sul,ok
+Diego Ferreira,74,1226.02,07/14/2026,TRUE,Campo Ameno,"aspas ""duplas"""
+Elisa Almeida,38,-316.51,09/08/2026,FALSE,Água Branca do Sul,ok
+Bruno Lacerda,63,310.33,07/06/2027,FALSE,Ribeira Funda,"quebra
+de linha"
+Sônia Ferreira,42,1122.23,10/27/2027,FALSE,São Teodoro do Leste,
+Natália Prado,26,-158.77,01/15/2027,FALSE,Campo Ameno,ok
+Hélio Nogueira,42,901.88,02/24/2028,FALSE,Monte Alvo,ok
+Úrsula Ishikawa,26,-263.44,02/07/2027,FALSE,Campo Ameno,"vírgula, no meio"
+Otávio Ferreira,22,879.85,01/27/2027,TRUE,Porto Celeste,ok
+João Prado,59,-399.62,04/24/2028,FALSE,Lagoa Serena,"aspas ""duplas"""
+Bruno Cardoso,59,811.95,04/09/2027,TRUE,Lagoa Serena,ok
+Vítor Lacerda,60,719.33,05/01/2028,TRUE,Lagoa Serena,"quebra
+de linha"
+Hélio O'Neill,77,1152.42,01/02/2027,TRUE,Porto Celeste,
+Natália Ishikawa,71,-460.4,03/14/2026,FALSE,Ribeira Funda,ok

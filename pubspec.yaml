@@ -1,0 +1,10 @@
+name: sheetjs_dart
+description: >-
+  Port em Dart puro do SheetJS (xlsx): modelo de planilha, utilitários,
+  formatação numérica (SSF) e leitura/escrita de XLSX, ODS, FODS, CSV, TXT e
+  HTML, com edição de ODS preservando estilos. Sem dependências.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.6.0

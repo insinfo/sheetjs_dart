@@ -1,0 +1,9 @@
+sheetjs_dart
+Port para Dart do SheetJS Community Edition 0.20.3.
+
+SheetJS Community Edition
+Copyright (C) 2012-present SheetJS LLC
+Licenciado sob a Apache License, Version 2.0 (arquivo LICENSE).
+
+Alterações: tradução para Dart; leitores de XML sem expressões regulares;
+implementação própria de ZIP/DEFLATE e CRC-32; editor de ODS (OdsDocument).

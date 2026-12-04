@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SHEETJS_VERSION: 0.20.3
+  # SHA-256 de dist/xlsx.full.min.js do pacote oficial (cdn.sheetjs.com)
+  SHEETJS_SHA256: cc015130aa8521e7f088f88898eba949ccdcbfb38df0bd129b44b7273c3a6f41
+
+jobs:
+  test:
+    name: testes (${{ matrix.os }}, Dart ${{ matrix.sdk }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, sdk: stable }
+          - { os: ubuntu-latest, sdk: 3.6.2 }
+          - { os: windows-latest, sdk: stable }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Baixa o SheetJS original (referência)
+        run: |
+          mkdir -p "$RUNNER_TEMP/sheetjs"
+          curl -sSfL "https://cdn.sheetjs.com/xlsx-$SHEETJS_VERSION/xlsx-$SHEETJS_VERSION.tgz" -o "$RUNNER_TEMP/sheetjs/xlsx.tgz"
+          tar -xzf "$RUNNER_TEMP/sheetjs/xlsx.tgz" -C "$RUNNER_TEMP/sheetjs"
+          lib="$RUNNER_TEMP/sheetjs/package/dist/xlsx.full.min.js"
+          echo "$SHEETJS_SHA256  $lib" | sha256sum -c -
+          echo "SHEETJS_LIB=$lib" >> "$GITHUB_ENV"
+
+      - run: dart pub get
+
+      - name: Análise estática
+        run: dart analyze --fatal-infos
+
+      - name: Gera as fixtures e as referências do SheetJS
+        run: sh tool/gen_fixtures.sh
+
+      - name: As fixtures versionadas estão atualizadas (gerador determinístico)
+        run: git diff --exit-code -- test/fixtures/amostra.ods test/fixtures/dados.csv
+
+      - name: Compatibilidade com o SheetJS
+        run: dart run test/compat_test.dart
+      - name: Edição de ODS
+        run: dart run test/ods_edit_test.dart
+      - name: Utils e ida e volta
+        run: dart run test/utils_test.dart
+      - name: SSF
+        run: dart run test/ssf_test.dart
+      - name: ZIP
+        run: dart run test/zip_test.dart
+
+      - name: Web (dart2js no Node)
+        run: |
+          dart compile js -O2 -o build/web_smoke.js tool/web_smoke.dart
+          node -e "globalThis.self=globalThis;require(require('path').resolve('build/web_smoke.js'))"
+
+      - name: CLI e exemplo (AOT)
+        run: |
+          dart compile exe bin/sheetjs.dart -o build/sheetjs.exe
+          ./build/sheetjs.exe test/fixtures/amostra.ods --sheet Produtos | head -3
+          ./build/sheetjs.exe test/fixtures/amostra.ods build/amostra.xlsx
+          dart run example/main.dart
+
+      - name: Benchmark (informativo)
+        if: matrix.os == 'ubuntu-latest' && matrix.sdk == 'stable'
+        run: |
+          dart compile exe tool/bench.dart -o build/bench.exe
+          ./build/bench.exe test/fixtures/amostra.ods 3 | tee -a "$GITHUB_STEP_SUMMARY"

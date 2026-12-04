@@ -1,0 +1,17 @@
+# Dart
+.dart_tool/
+build/
+# pacote (biblioteca): o lock não é versionado
+pubspec.lock
+*.exe
+*.js.deps
+*.js.map
+
+# gerados por tool/gen_fixtures.sh a partir do SheetJS original
+test/fixtures/amostra_sheetjs.*
+test/fixtures/ref/
+
+# saídas do example/
+saida*.xlsx
+saida*.csv
+saida*.ods
