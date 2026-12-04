@@ -227,7 +227,7 @@ void main() async {
                 'console.log(JSON.stringify(wb.SheetNames.map(n=>X.utils.sheet_to_csv(wb.Sheets[n]))))',
             lib,
             f.path,
-          ], environment: {'TZ': 'UTC'});
+          ], environment: {'TZ': 'UTC'}, stdoutEncoding: utf8, stderrEncoding: utf8);
           expect(r.exitCode, 0, reason: '${r.stderr}');
           final csvs = (jsonDecode(r.stdout as String) as List).cast<String>();
           // os dois leitores devem ver o mesmo conteúdo no arquivo do port
