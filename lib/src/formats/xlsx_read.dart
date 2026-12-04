@@ -1,6 +1,6 @@
-/// Leitura de XLSX/XLSM (Office Open XML), portada de `bits/67_wsxml.js`,
-/// `72_wbxml.js`, `42_sstxml.js`, `47_styxml.js`, `57_cmntxml.js` e
-/// `85_parsezip.js` do SheetJS.
+/// Reading of XLSX/XLSM (Office Open XML), ported from SheetJS
+/// `bits/67_wsxml.js`, `72_wbxml.js`, `42_sstxml.js`, `47_styxml.js`,
+/// `57_cmntxml.js` and `85_parsezip.js`.
 library;
 
 import '../model/address.dart';
@@ -19,14 +19,14 @@ import 'props.dart';
 const String _relOfficeDoc = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const String _relStrictOfficeDoc = 'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument';
 
-/// Relação de um arquivo `.rels`.
+/// A relationship from a `.rels` file.
 class _Rel {
   final String id, type, target;
   final bool external;
   _Rel(this.id, this.type, this.target, this.external);
 }
 
-/// Caminho absoluto (sem `/` inicial) de [target] relativo à parte [base].
+/// Absolute path (without a leading `/`) of [target] relative to part [base].
 String _resolve(String base, String target) {
   if (target.startsWith('/')) return target.substring(1);
   final dir = base.contains('/') ? base.substring(0, base.lastIndexOf('/')) : '';
@@ -61,14 +61,14 @@ Map<String, _Rel> _parseRels(ZipArchive zip, String part) {
   return out;
 }
 
-/// `_x000D_` → caractere (escape do OOXML para caracteres de controle).
+/// `_x000D_` → character (OOXML escape for control characters).
 String _unescapeOoxml(String s) {
   if (!s.contains('_x')) return s;
   return s.replaceAllMapped(RegExp(r'_x([0-9A-Fa-f]{4})_'), (m) => String.fromCharCode(int.parse(m.group(1)!, radix: 16)));
 }
 
-/// Texto de um `<si>`/`<is>`/`<text>`: concatena os `<t>`, sem os fonéticos
-/// (`<rPh>`). O scanner deve estar logo depois da tag de abertura.
+/// Text of an `<si>`/`<is>`/`<text>`: concatenates the `<t>` elements, without
+/// the phonetic runs (`<rPh>`). The scanner must be right after the opening tag.
 String _readRichText(XmlScanner sc, String endLocal) {
   final b = StringBuffer();
   var inPh = false;
@@ -143,8 +143,8 @@ _Styles _parseStyles(String xml) {
   return st;
 }
 
-/// Formatos implícitos usados pelo Excel quando o id não está na tabela
-/// (`SSFImplicit` do SheetJS).
+/// Implicit formats used by Excel when the id is not in the table
+/// (SheetJS `SSFImplicit`).
 const Map<int, String> _implicit = {
   5: r'"$"#,##0_);\("$"#,##0\)',
   6: r'"$"#,##0_);[Red]\("$"#,##0\)',
@@ -202,7 +202,7 @@ const Map<int, String> _implicit = {
   81: 'mmss.0',
 };
 
-/// Lê um XLSX a partir do ZIP já aberto.
+/// Reads an XLSX file from an already opened ZIP.
 WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
   // parte principal
   var wbPath = 'xl/workbook.xml';

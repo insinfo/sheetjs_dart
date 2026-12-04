@@ -1,4 +1,4 @@
-/// Suporte a ZIP e DEFLATE em Dart puro, sem dependências.
+/// Pure-Dart ZIP and DEFLATE support, with no dependencies.
 library;
 
 export 'crc32.dart';

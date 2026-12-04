@@ -1,26 +1,25 @@
-/// Edição de arquivos ODS preservando o que não foi alterado.
+/// Editing of ODS files that preserves everything that was not changed.
 ///
-/// O SheetJS lê um ODS para o modelo comum e, ao gravar, gera um arquivo
-/// novo: estilos, imagens, validações, formatação condicional e configurações
-/// se perdem. [OdsDocument] edita o próprio `content.xml`:
+/// SheetJS reads an ODS file into the common model and, when writing, generates
+/// a new file: styles, images, validations, conditional formatting and settings
+/// are lost. [OdsDocument] edits the `content.xml` itself:
 ///
-/// - só o `content.xml` vira árvore ([XmlDocument]); as demais partes do ZIP
-///   (estilos, imagens, miniatura, configurações) são copiadas com os bytes já
-///   comprimidos, sem descomprimir de novo;
-/// - linhas e células repetidas (`number-rows-repeated`,
-///   `number-columns-repeated`) são divididas só no ponto editado, então
-///   editar a linha 10 de uma planilha com 1.048.576 linhas "vazias" não as
-///   expande;
-/// - a célula editada mantém o estilo (`table:style-name`), e o texto exibido
-///   é formatado pelo formato numérico do estilo (via SSF).
+/// - only `content.xml` is turned into a tree ([XmlDocument]); the other ZIP
+///   parts (styles, images, thumbnail, settings) are copied as already
+///   compressed bytes, without decompressing them again;
+/// - repeated rows and cells (`number-rows-repeated`,
+///   `number-columns-repeated`) are split only at the edited point, so editing
+///   row 10 of a sheet with 1,048,576 "empty" rows does not expand them;
+/// - the edited cell keeps its style (`table:style-name`), and the displayed
+///   text is formatted with the style's number format (via SSF).
 ///
 /// ```dart
 /// final doc = OdsDocument.open(bytes);
-/// final s = doc.sheet('Dados')!;
+/// final s = doc.sheet('Data')!;
 /// s.setValue('B2', 123.45);
-/// s.setValue('C2', 'texto');
+/// s.setValue('C2', 'text');
 /// s.setFormula('D2', 'SUM(B2:B10)', cachedValue: 999);
-/// final novo = doc.save();
+/// final updated = doc.save();
 /// ```
 library;
 
@@ -44,7 +43,7 @@ import '../formats/ods_write.dart' show writeOds, writeTextP;
 const _maxRows = 1048576;
 const _maxCols = 16384;
 
-/// Faixa de elementos repetidos (linhas ou células).
+/// A run of repeated elements (rows or cells).
 class _Run {
   XmlElement el;
   int start;
@@ -64,14 +63,14 @@ void _setRepeat(XmlElement el, String attr, int n) => el.setAttr(attr, n > 1 ? '
 const _rowRepeat = 'table:number-rows-repeated';
 const _colRepeat = 'table:number-columns-repeated';
 
-/// Índice de faixas com busca binária pelo início.
+/// Index of runs with binary search by start position.
 class _RunIndex {
   final List<_Run> runs;
   _RunIndex(this.runs);
 
   int get total => runs.isEmpty ? 0 : runs.last.start + runs.last.repeat;
 
-  /// Posição em [runs] da faixa que contém [i], ou -1.
+  /// Position in [runs] of the run that contains [i], or -1.
   int find(int i) {
     var lo = 0, hi = runs.length - 1;
     while (lo <= hi) {
@@ -88,8 +87,8 @@ class _RunIndex {
     return -1;
   }
 
-  /// Isola o item [i] da faixa [k] (que o contém) em um elemento próprio,
-  /// copiando o elemento para as partes de antes e de depois.
+  /// Isolates item [i] of run [k] (which contains it) into its own element,
+  /// copying the element for the parts before and after it.
   XmlElement isolate(int k, int i, String attr) {
     final run = runs[k];
     if (run.repeat == 1) return run.el;
@@ -119,34 +118,34 @@ class _RunIndex {
   }
 }
 
-/// Célula de um [OdsDocument] (visão sobre o elemento XML).
+/// A cell of an [OdsDocument] (a view over the XML element).
 class OdsCell {
-  /// Elemento `table:table-cell` ou `table:covered-table-cell`.
+  /// The `table:table-cell` or `table:covered-table-cell` element.
   final XmlElement element;
   final OdsSheet sheet;
 
   OdsCell._(this.element, this.sheet);
 
-  /// Coberta por uma mesclagem (`table:covered-table-cell`).
+  /// Covered by a merge (`table:covered-table-cell`).
   bool get isCovered => element.name == 'table:covered-table-cell';
 
-  /// `office:value-type` (`float`, `string`, `date`...), ou `null` se vazia.
+  /// `office:value-type` (`float`, `string`, `date`...), or `null` if empty.
   String? get valueType => element.getAttr('office:value-type');
 
-  /// Nome do estilo da célula.
+  /// Name of the cell style.
   String? get styleName => element.getAttr('table:style-name');
   set styleName(String? v) => element.setAttr('table:style-name', v);
 
-  /// Fórmula no estilo A1 (sem `=`), ou `null`.
+  /// Formula in A1 style (without `=`), or `null`.
   String? get formula {
     final f = element.getAttr('table:formula');
     return f == null ? null : odsToCsfFormula(f);
   }
 
-  /// Texto exibido (o conteúdo dos `<text:p>`).
+  /// Displayed text (the content of the `<text:p>` elements).
   String get text => _cellText(element);
 
-  /// Valor: `num`, `bool`, `DateTime`, `Duration`, `String` ou `null`.
+  /// Value: `num`, `bool`, `DateTime`, `Duration`, `String` or `null`.
   Object? get value {
     final el = element;
     switch (el.getAttr('office:value-type')) {
@@ -171,7 +170,7 @@ class OdsCell {
     return _cellText(el);
   }
 
-  /// Colunas e linhas mescladas a partir desta célula.
+  /// Columns and rows merged starting at this cell.
   int get columnsSpanned => int.tryParse(element.getAttr('table:number-columns-spanned') ?? '') ?? 1;
   int get rowsSpanned => int.tryParse(element.getAttr('table:number-rows-spanned') ?? '') ?? 1;
 
@@ -179,9 +178,9 @@ class OdsCell {
   String toString() => 'OdsCell(${valueType ?? 'vazia'}: $text)';
 }
 
-/// Texto dos `<text:p>` de uma célula: `text:s`, `text:tab` e
-/// `text:line-break` viram espaço, tabulação e quebra; parágrafos são
-/// separados por `\n`. Anotações e desenhos ficam de fora.
+/// Text of the `<text:p>` elements of a cell: `text:s`, `text:tab` and
+/// `text:line-break` become space, tab and line break; paragraphs are
+/// separated by `\n`. Annotations and drawings are left out.
 String _cellText(XmlElement cell) {
   final out = StringBuffer();
   var first = true;
@@ -196,9 +195,9 @@ String _cellText(XmlElement cell) {
 // Marcadores (área de uso privado) para o que não sofre normalização.
 const int _mSpace = 0xE000, _mTab = 0xE001, _mBreak = 0xE002;
 
-/// Texto de um `text:p` com as mesmas regras do leitor (`parse_text_p`):
-/// tab/CR/LF viram espaço, trim, espaços colapsados e só então `text:s`,
-/// `text:tab` e `text:line-break` são expandidos.
+/// Text of a `text:p` with the same rules as the reader (`parse_text_p`):
+/// tab/CR/LF become spaces, then trim, collapse spaces, and only then expand
+/// `text:s`, `text:tab` and `text:line-break`.
 String _paragraphText(XmlElement p) {
   final raw = StringBuffer();
   void walk(XmlElement e) {
@@ -251,7 +250,7 @@ String _paragraphText(XmlElement p) {
   return b.toString();
 }
 
-/// Espaço para o `String.prototype.trim` do JS.
+/// Whitespace as defined by JS `String.prototype.trim`.
 bool _isTrimSpace(int c) =>
     c == 32 ||
     (c >= 9 && c <= 13) ||
@@ -265,11 +264,11 @@ bool _isTrimSpace(int c) =>
     c == 0x3000 ||
     c == 0xFEFF;
 
-/// Uma planilha (`table:table`) de um [OdsDocument].
+/// A sheet (`table:table`) of an [OdsDocument].
 class OdsSheet {
   final OdsDocument doc;
 
-  /// Elemento `table:table`.
+  /// The `table:table` element.
   final XmlElement table;
 
   _RunIndex? _rowIndex;
@@ -277,7 +276,7 @@ class OdsSheet {
 
   OdsSheet._(this.doc, this.table);
 
-  /// Nome da planilha. Trocar o nome não atualiza fórmulas que o citam.
+  /// Sheet name. Renaming does not update formulas that refer to it.
   String get name => table.getAttr('table:name') ?? '';
   set name(String v) {
     if (doc.sheets.any((s) => s != this && s.name == v)) {
@@ -329,7 +328,7 @@ class OdsSheet {
     return idx;
   }
 
-  /// Linha [r], isolada em um elemento próprio (criando linhas se faltarem).
+  /// Row [r], isolated into its own element (creating rows if missing).
   XmlElement _rowFor(int r) {
     if (r < 0 || r >= _maxRows) throw RangeError('linha fora do limite: ${r + 1}');
     final idx = _rows;
@@ -370,7 +369,7 @@ class OdsSheet {
     return at;
   }
 
-  /// Elemento da célula ([r], [c]) isolado, criando o que faltar.
+  /// Element of cell ([r], [c]) isolated, creating whatever is missing.
   XmlElement _cellFor(int r, int c) {
     if (c < 0 || c >= _maxCols) throw RangeError('coluna fora do limite: ${c + 1}');
     final row = _rowFor(r);
@@ -392,7 +391,7 @@ class OdsSheet {
     return idx.isolate(k, c, _colRepeat);
   }
 
-  /// Elemento da célula sem alterar o documento, ou `null`.
+  /// Element of the cell without changing the document, or `null`.
   XmlElement? _peek(int r, int c) {
     final ri = _rows;
     final k = ri.find(r);
@@ -402,34 +401,34 @@ class OdsSheet {
     return j < 0 ? null : ci.runs[j].el;
   }
 
-  /// Célula em `A1`, sem alterar o documento. `null` se estiver fora das
-  /// linhas/colunas existentes.
+  /// Cell at `A1`, without changing the document. `null` if it lies outside
+  /// the existing rows/columns.
   OdsCell? cell(String a1) {
     final a = decodeCell(a1);
     return cellAt(a.r, a.c);
   }
 
-  /// Célula em ([r], [c]) base zero, sem alterar o documento.
+  /// Cell at zero-based ([r], [c]), without changing the document.
   OdsCell? cellAt(int r, int c) {
     final el = _peek(r, c);
     return el == null ? null : OdsCell._(el, this);
   }
 
-  /// Valor da célula (`null` se vazia). Ver [OdsCell.value].
+  /// Value of the cell (`null` if empty). See [OdsCell.value].
   Object? getValue(String a1) => cell(a1)?.value;
 
-  /// Grava [value] em `A1`, mantendo o estilo da célula.
+  /// Writes [value] to `A1`, keeping the cell style.
   ///
-  /// [value] pode ser `num`, `String`, `bool`, `DateTime`, `Duration`, `null`
-  /// (esvazia) ou uma [Cell] do modelo (com fórmula, hiperlink, comentários).
-  /// [styleName] troca o estilo; [keepFormula] mantém a fórmula existente
-  /// (útil para atualizar só o valor em cache).
+  /// [value] may be `num`, `String`, `bool`, `DateTime`, `Duration`, `null`
+  /// (clears the cell) or a model [Cell] (with formula, hyperlink, comments).
+  /// [styleName] changes the style; [keepFormula] keeps the existing formula
+  /// (useful to update only the cached value).
   OdsCell setValue(String a1, Object? value, {String? styleName, bool keepFormula = false}) {
     final a = decodeCell(a1);
     return setValueAt(a.r, a.c, value, styleName: styleName, keepFormula: keepFormula);
   }
 
-  /// Igual a [setValue], com linha e coluna base zero.
+  /// Same as [setValue], with zero-based row and column.
   OdsCell setValueAt(int r, int c, Object? value, {String? styleName, bool keepFormula = false}) {
     final el = _cellFor(r, c);
     if (el.name == 'table:covered-table-cell') {
@@ -440,10 +439,10 @@ class OdsSheet {
     return OdsCell._(el, this);
   }
 
-  /// Grava a fórmula [formula] (estilo A1, com ou sem `=`) em `A1`.
-  /// [cachedValue] é o resultado que aparece até a planilha recalcular;
-  /// informe-o sempre que puder, porque o LibreOffice, por padrão, não
-  /// recalcula arquivos ODS ao abrir.
+  /// Writes the formula [formula] (A1 style, with or without `=`) to `A1`.
+  /// [cachedValue] is the result shown until the sheet is recalculated;
+  /// provide it whenever possible, because LibreOffice, by default, does not
+  /// recalculate ODS files on open.
   OdsCell setFormula(String a1, String formula, {Object? cachedValue, String? styleName}) {
     final a = decodeCell(a1);
     final el = _cellFor(a.r, a.c);
@@ -456,17 +455,17 @@ class OdsSheet {
     return OdsCell._(el, this);
   }
 
-  /// Esvazia a célula (mantém o estilo).
+  /// Clears the cell (keeps the style).
   void clear(String a1) => setValue(a1, null);
 
-  /// Grava hiperlink em `A1` com o texto atual (ou [text]).
+  /// Writes a hyperlink to `A1` with the current text (or [text]).
   void setHyperlink(String a1, String target, {String? text}) {
     final cur = cell(a1);
     final c = Cell(CellType.s, text ?? cur?.text ?? target)..l = Hyperlink(target);
     setValue(a1, c);
   }
 
-  /// Grava um comentário (anotação) em `A1`, substituindo o anterior.
+  /// Writes a comment (annotation) to `A1`, replacing the previous one.
   void setComment(String a1, String text, {String? author, bool visible = false}) {
     final a = decodeCell(a1);
     final el = _cellFor(a.r, a.c);
@@ -480,7 +479,7 @@ class OdsSheet {
     el.insert(0, ann);
   }
 
-  /// Grava a matriz [rows] a partir de [origin] (`sheet_add_aoa`).
+  /// Writes the [rows] matrix starting at [origin] (`sheet_add_aoa`).
   void addRows(List<List<Object?>> rows, {String origin = 'A1'}) {
     final o = decodeCell(origin);
     for (var i = 0; i < rows.length; i++) {
@@ -491,8 +490,8 @@ class OdsSheet {
     }
   }
 
-  /// Acrescenta [values] na linha seguinte à última usada, a partir da coluna
-  /// [startColumn] (base zero).
+  /// Appends [values] on the row after the last used one, starting at column
+  /// [startColumn] (zero-based).
   int appendRow(List<Object?> values, {int startColumn = 0}) {
     final used = usedRange();
     final r = used == null ? 0 : used.e.r + 1;
@@ -502,8 +501,8 @@ class OdsSheet {
     return r;
   }
 
-  /// Insere [count] linhas vazias antes da linha [at] (base zero). As novas
-  /// linhas copiam o estilo da linha [at]. Fórmulas não são reajustadas.
+  /// Inserts [count] empty rows before row [at] (zero-based). The new rows
+  /// copy the style of row [at]. Formulas are not adjusted.
   void insertRows(int at, int count) {
     if (count <= 0) return;
     final row = _rowFor(at);
@@ -530,8 +529,8 @@ class OdsSheet {
     _trimRows();
   }
 
-  /// Remove [count] linhas a partir de [at] (base zero). Fórmulas não são
-  /// reajustadas.
+  /// Removes [count] rows starting at [at] (zero-based). Formulas are not
+  /// adjusted.
   void deleteRows(int at, int count) {
     if (count <= 0) return;
     final idx = _rows;
@@ -552,8 +551,8 @@ class OdsSheet {
     _rowIndex = null;
   }
 
-  /// Remove linhas repetidas que passariam do limite de 1.048.576 depois de
-  /// uma inserção (o LibreOffice recusa planilhas maiores).
+  /// Removes repeated rows that would exceed the 1,048,576 limit after an
+  /// insertion (LibreOffice rejects larger sheets).
   void _trimRows() {
     var idx = _rows;
     var over = idx.total - _maxRows;
@@ -571,10 +570,10 @@ class OdsSheet {
     _rowIndex = null;
   }
 
-  /// Mescla [range] (`"A1:C2"`): a primeira célula recebe os spans e as
-  /// demais viram `covered-table-cell`. Com [keepHidden] (padrão, como o
-  /// "manter o conteúdo das células ocultas" do LibreOffice) o conteúdo delas
-  /// fica guardado e volta com [unmerge]; sem ele, é descartado.
+  /// Merges [range] (`"A1:C2"`): the first cell receives the spans and the
+  /// others become `covered-table-cell`. With [keepHidden] (the default, like
+  /// LibreOffice's "keep the contents of the hidden cells") their content is
+  /// kept and comes back with [unmerge]; without it, the content is discarded.
   void merge(String range, {bool keepHidden = true}) {
     final rg = decodeRange(range);
     final top = _cellFor(rg.s.r, rg.s.c);
@@ -599,7 +598,7 @@ class OdsSheet {
     }
   }
 
-  /// Desfaz a mesclagem que começa em [a1].
+  /// Undoes the merge that starts at [a1].
   void unmerge(String a1) {
     final a = decodeCell(a1);
     final top = _cellFor(a.r, a.c);
@@ -618,7 +617,7 @@ class OdsSheet {
     }
   }
 
-  /// Intervalo com conteúdo (valor, texto ou fórmula), ou `null`.
+  /// Range with content (value, text or formula), or `null`.
   CellRange? usedRange() {
     var sr = -1, er = -1, sc = 1 << 30, ec = -1;
     for (final run in _rows.runs) {
@@ -638,13 +637,13 @@ class OdsSheet {
     return sr < 0 ? null : CellRange.fromBounds(sr, sc, er, ec);
   }
 
-  /// Converte para o modelo [WorkSheet] (somente esta planilha).
+  /// Converts to the [WorkSheet] model (this sheet only).
   WorkSheet toWorkSheet([ReadOptions opts = const ReadOptions()]) {
     final wb = doc.toWorkBook(opts);
     return wb.sheets[name] ?? WorkSheet();
   }
 
-  /// Linhas como listas de valores (`sheet_to_json` com `header: 1`).
+  /// Rows as lists of values (`sheet_to_json` with `header: 1`).
   List<List<Object?>> toRows() {
     final used = usedRange();
     if (used == null) return [];
@@ -766,7 +765,7 @@ class OdsSheet {
     }
   }
 
-  /// Texto em `<text:p>` com espaços, tabs e quebras codificados.
+  /// Text in `<text:p>` with spaces, tabs and line breaks encoded.
   List<XmlElement> _paragraphs(String text, Hyperlink? link) {
     final out = <XmlElement>[];
     for (final line in text.split('\n')) {
@@ -865,17 +864,17 @@ class _ErrorValue {
   const _ErrorValue(this.code);
 }
 
-/// Documento ODS aberto para edição.
+/// An ODS document opened for editing.
 class OdsDocument {
   final ZipArchive _zip;
 
-  /// Árvore do `content.xml`.
+  /// Tree of `content.xml`.
   final XmlDocument content;
 
-  /// Partes substituídas ou acrescentadas (caminho → bytes).
+  /// Parts replaced or added (path → bytes).
   final Map<String, Uint8List> _replaced = {};
 
-  /// Estilo de célula → formato numérico no padrão do Excel.
+  /// Cell style → number format in Excel notation.
   final Map<String, String> _cellFormats = {};
 
   final Map<String, String> _numberStyles;
@@ -896,7 +895,7 @@ class OdsDocument {
     _indexCellStyles();
   }
 
-  /// Abre um ODS.
+  /// Opens an ODS file.
   factory OdsDocument.open(Uint8List bytes) {
     final zip = ZipArchive.decode(bytes);
     final mime = zip.find('mimetype');
@@ -913,10 +912,10 @@ class OdsDocument {
     return OdsDocument._(zip, XmlDocument.parse(xml), nfm);
   }
 
-  /// Cria um ODS novo a partir de uma pasta do modelo.
+  /// Creates a new ODS document from a model workbook.
   factory OdsDocument.fromWorkBook(WorkBook wb) => OdsDocument.open(writeOds(wb, const WriteOptions(bookType: BookType.ods)));
 
-  /// Lê só os `number:*-style` de [xml] (sem varrer as tabelas).
+  /// Reads only the `number:*-style` elements from [xml] (without scanning the tables).
   static void _collectNumberStyles(String xml, Map<String, String> nfm) {
     final start = xml.indexOf('<office:automatic-styles');
     if (start < 0) return;
@@ -945,10 +944,10 @@ class OdsDocument {
     }
   }
 
-  /// Nomes das planilhas, na ordem.
+  /// Sheet names, in order.
   List<String> get sheetNames => [for (final s in sheets) s.name];
 
-  /// Planilha pelo nome ou índice.
+  /// Sheet by name or index.
   OdsSheet? sheet(Object nameOrIndex) {
     if (nameOrIndex is int) return nameOrIndex >= 0 && nameOrIndex < sheets.length ? sheets[nameOrIndex] : null;
     for (final s in sheets) {
@@ -957,10 +956,10 @@ class OdsDocument {
     return null;
   }
 
-  /// Estilo de célula → formato numérico (Excel) conhecido no documento.
+  /// Cell style → number format (Excel) known in the document.
   Map<String, String> get cellFormats => Map.unmodifiable(_cellFormats);
 
-  /// Acrescenta uma planilha vazia (no fim ou em [index]).
+  /// Appends an empty sheet (at the end or at [index]).
   OdsSheet addSheet(String name, {int? index}) {
     if (sheet(name) != null) throw ArgumentError('Já existe uma planilha chamada "$name"');
     final t = XmlElement('table:table', attributes: {'table:name': name});
@@ -991,7 +990,7 @@ class OdsDocument {
     return null;
   }
 
-  /// Remove a planilha (pelo nome ou índice).
+  /// Removes the sheet (by name or index).
   void removeSheet(Object nameOrIndex) {
     final s = sheet(nameOrIndex);
     if (s == null) throw ArgumentError('Planilha não encontrada: $nameOrIndex');
@@ -1000,13 +999,13 @@ class OdsDocument {
     sheets.remove(s);
   }
 
-  /// Substitui (ou acrescenta) uma parte do pacote, como uma imagem.
+  /// Replaces (or adds) a part of the package, such as an image.
   void putFile(String path, Uint8List data) => _replaced[path] = data;
 
-  /// `content.xml` atual, serializado.
+  /// Current `content.xml`, serialized.
   String contentXml() => content.toXmlString();
 
-  /// Converte o documento para o modelo [WorkBook] (com o leitor rápido).
+  /// Converts the document to the [WorkBook] model (using the fast reader).
   WorkBook toWorkBook([ReadOptions opts = const ReadOptions()]) {
     final wb = parseOdsContent(contentXml(), opts, Map.of(_numberStyles));
     final meta = _zip.find('meta.xml');
@@ -1015,10 +1014,10 @@ class OdsDocument {
     return wb;
   }
 
-  /// Gera o arquivo ODS. O `mimetype` vai primeiro e sem compressão, como
-  /// exige o formato; as partes não alteradas são copiadas sem recomprimir.
-  /// Com [dropThumbnail], a miniatura antiga (que não reflete as edições) é
-  /// removida do pacote e do manifesto.
+  /// Generates the ODS file. The `mimetype` goes first and uncompressed, as
+  /// the format requires; unchanged parts are copied without recompressing.
+  /// With [dropThumbnail], the old thumbnail (which does not reflect the edits)
+  /// is removed from the package and the manifest.
   Uint8List save({int level = 6, bool dropThumbnail = false}) {
     final z = ZipWriter();
     z.addString('mimetype', 'application/vnd.oasis.opendocument.spreadsheet', compress: false);
@@ -1046,7 +1045,7 @@ class OdsDocument {
   }
 }
 
-/// [parseOdsMeta] tolerante a erros.
+/// Error-tolerant [parseOdsMeta].
 DocumentProperties? parseOdsMetaSafe(String xml) {
   try {
     return parseOdsMeta(xml);

@@ -1,27 +1,27 @@
-/// Célula, como o objeto `Cell` do SheetJS (`{t, v, w, f, F, z, l, c, ...}`).
+/// Cell, like SheetJS's `Cell` object (`{t, v, w, f, F, z, l, c, ...}`).
 library;
 
-/// Tipo da célula (`cell.t` do SheetJS). Os nomes repetem as letras do SheetJS.
+/// Cell type (SheetJS's `cell.t`). The names mirror the SheetJS letters.
 enum CellType {
-  /// Booleano (`'b'`).
+  /// Boolean (`'b'`).
   b,
 
-  /// Número (`'n'`). Datas também são números quando `cellDates` é falso.
+  /// Number (`'n'`). Dates are also numbers when `cellDates` is false.
   n,
 
-  /// Texto (`'s'`).
+  /// Text (`'s'`).
   s,
 
-  /// Data (`'d'`), com `v` do tipo `DateTime` (UTC "de parede").
+  /// Date (`'d'`), with `v` of type `DateTime` ("wall-clock" UTC).
   d,
 
-  /// Erro (`'e'`): `v` é o código numérico (ver [errorCodes]) e `w` o texto.
+  /// Error (`'e'`): `v` is the numeric code (see [errorCodes]) and `w` the text.
   e,
 
-  /// Célula vazia mantida só pelo estilo ou comentário (`'z'`, "stub").
+  /// Empty cell kept only for its style or comment (`'z'`, "stub").
   z;
 
-  /// A letra do SheetJS.
+  /// The SheetJS letter.
   String get code => name;
 
   static CellType? fromCode(String code) => switch (code) {
@@ -35,7 +35,7 @@ enum CellType {
       };
 }
 
-/// Códigos de erro do Excel (`BErr` do SheetJS).
+/// Excel error codes (SheetJS's `BErr`).
 const Map<int, String> errorCodes = {
   0x00: '#NULL!',
   0x07: '#DIV/0!',
@@ -48,7 +48,7 @@ const Map<int, String> errorCodes = {
   0xFF: '#WTF?',
 };
 
-/// Inverso de [errorCodes] (`RBErr` do SheetJS).
+/// Inverse of [errorCodes] (SheetJS's `RBErr`).
 const Map<String, int> errorValues = {
   '#NULL!': 0x00,
   '#DIV/0!': 0x07,
@@ -61,12 +61,12 @@ const Map<String, int> errorValues = {
   '#WTF?': 0xFF,
 };
 
-/// Hiperlink da célula (`cell.l`).
+/// Cell hyperlink (`cell.l`).
 class Hyperlink {
-  /// Destino: URL, caminho ou referência interna `#Planilha!A1`.
+  /// Target: URL, path or internal reference `#Sheet1!A1`.
   String target;
 
-  /// Dica exibida ao passar o mouse.
+  /// Tooltip shown on mouse hover.
   String? tooltip;
 
   Hyperlink(this.target, {this.tooltip});
@@ -75,15 +75,15 @@ class Hyperlink {
   String toString() => 'Hyperlink($target)';
 }
 
-/// Comentário da célula (um item de `cell.c`).
+/// Cell comment (one item of `cell.c`).
 class CellComment {
-  /// Autor.
+  /// Author.
   String? a;
 
-  /// Texto.
+  /// Text.
   String t;
 
-  /// Comentário encadeado (Excel 365).
+  /// Threaded comment (Excel 365).
   bool threaded;
 
   CellComment(this.t, {this.a, this.threaded = false});
@@ -92,20 +92,20 @@ class CellComment {
   String toString() => 'CellComment(${a ?? ''}: $t)';
 }
 
-/// Uma célula. Os campos repetem os nomes do SheetJS:
+/// A cell. The fields mirror the SheetJS names:
 ///
-/// | campo | SheetJS | conteúdo |
+/// | field | SheetJS | content |
 /// | --- | --- | --- |
-/// | [t] | `t` | tipo |
-/// | [v] | `v` | valor bruto: `num`, `String`, `bool`, `DateTime` ou código de erro |
-/// | [w] | `w` | texto formatado |
-/// | [f] | `f` | fórmula no estilo A1, sem o `=` |
-/// | [F] | `F` | intervalo da fórmula matricial, na célula de origem |
-/// | [z] | `z` | formato numérico |
-/// | [l] | `l` | hiperlink |
-/// | [c] | `c` | comentários |
-/// | [h] | `h` | texto rico em HTML |
-/// | [s] | `s` | estilo, livre (depende do formato) |
+/// | [t] | `t` | type |
+/// | [v] | `v` | raw value: `num`, `String`, `bool`, `DateTime` or error code |
+/// | [w] | `w` | formatted text |
+/// | [f] | `f` | A1-style formula, without the `=` |
+/// | [F] | `F` | array formula range, on the origin cell |
+/// | [z] | `z` | number format |
+/// | [l] | `l` | hyperlink |
+/// | [c] | `c` | comments |
+/// | [h] | `h` | rich text as HTML |
+/// | [s] | `s` | style, free-form (format-dependent) |
 class Cell {
   CellType t;
   Object? v;
@@ -117,33 +117,33 @@ class Cell {
   Hyperlink? l;
   List<CellComment>? c;
 
-  /// Comentários ocultos (`cell.c.hidden` do SheetJS).
+  /// Hidden comments (SheetJS's `cell.c.hidden`).
   bool commentsHidden = false;
   String? h;
   Object? s;
 
   Cell(this.t, [this.v, this.w]) ;
 
-  /// Célula de texto.
+  /// Text cell.
   Cell.string(String value) : this(CellType.s, value);
 
-  /// Célula numérica, opcionalmente com formato.
+  /// Numeric cell, optionally with a format.
   Cell.number(num value, {this.z}) : t = CellType.n, v = value;
 
-  /// Célula booleana.
+  /// Boolean cell.
   Cell.boolean(bool value) : this(CellType.b, value);
 
-  /// Célula de data (`t: 'd'`).
+  /// Date cell (`t: 'd'`).
   Cell.date(DateTime value, {this.z}) : t = CellType.d, v = value;
 
-  /// Célula de erro a partir do texto (`#N/A`) ou do código.
+  /// Error cell from the text (`#N/A`) or the code.
   factory Cell.error(Object err) {
     if (err is int) return Cell(CellType.e, err, errorCodes[err]);
     final s = err.toString();
     return Cell(CellType.e, errorValues[s] ?? 0x0F, s);
   }
 
-  /// Célula de fórmula; [v] é o último valor calculado, se houver.
+  /// Formula cell; [v] is the last computed value, if any.
   factory Cell.formula(String formula, [Object? v]) {
     final f = formula.startsWith('=') ? formula.substring(1) : formula;
     final cell = Cell.fromValue(v)..f = f;
@@ -151,7 +151,7 @@ class Cell {
     return cell;
   }
 
-  /// Infere o tipo pelo valor, como o `sheet_add_aoa` do SheetJS.
+  /// Infers the type from the value, like SheetJS's `sheet_add_aoa`.
   factory Cell.fromValue(Object? value) {
     if (value is Cell) return value;
     if (value == null) return Cell(CellType.z);
@@ -164,7 +164,7 @@ class Cell {
     return Cell(CellType.s, value.toString());
   }
 
-  /// Cópia rasa (comentários e hiperlink são copiados).
+  /// Shallow copy (comments and hyperlink are copied).
   Cell copy() => Cell(t, v, w)
     ..f = f
     ..F = F

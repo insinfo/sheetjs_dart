@@ -1,13 +1,13 @@
-/// Conversão de fórmulas entre OpenFormula (ODF) e o estilo A1 do Excel
-/// (`ods_to_csf_formula`, `csf_to_ods_formula`, `ods_to_csf_3D` e
-/// `csf_to_ods_3D` de `bits/65_fods.js`).
+/// Formula conversion between OpenFormula (ODF) and Excel A1 style
+/// (`ods_to_csf_formula`, `csf_to_ods_formula`, `ods_to_csf_3D` and
+/// `csf_to_ods_3D` from `bits/65_fods.js`).
 ///
-/// O SheetJS converte com RegExp ("TODO: actually parse formulae"); aqui um
-/// tokenizador respeita textos entre aspas e converte referências com `$`,
-/// com nome de planilha e intervalos entre planilhas.
+/// SheetJS converts with RegExp ("TODO: actually parse formulae"); here a
+/// tokenizer respects quoted strings and converts references with `$`,
+/// with sheet names, and ranges spanning sheets.
 library;
 
-/// `of:=SOMA([.A1:.B2];[$Plan2.C3])` → `SOMA(A1:B2,Plan2!C3)`.
+/// `of:=SUM([.A1:.B2];[$Sheet2.C3])` → `SUM(A1:B2,Sheet2!C3)`.
 String odsToCsfFormula(String f) {
   if (f.startsWith('of:')) f = f.substring(3);
   if (f.startsWith('=')) {
@@ -76,7 +76,7 @@ int _closingBracket(String f, int open) {
   return f.length - 1;
 }
 
-/// Divide [s] em [sep] fora de aspas simples.
+/// Splits [s] on [sep] outside single quotes.
 List<String> _splitOutsideQuotes(String s, int sep) {
   final parts = <String>[];
   var inQuote = false, last = 0;
@@ -93,7 +93,7 @@ List<String> _splitOutsideQuotes(String s, int sep) {
   return parts;
 }
 
-/// Uma ponta da referência: `$Plan1.$A$1` → (`Plan1`, `$A$1`).
+/// One end of the reference: `$Sheet1.$A$1` → (`Sheet1`, `$A$1`).
 (String?, String) _splitSheet(String part) {
   final pieces = _splitOutsideQuotes(part, 46); // .
   if (pieces.length == 1) return (null, part);
@@ -128,7 +128,7 @@ String _odsRefToA1(String ref) {
   return b.toString();
 }
 
-/// `SOMA(A1:B2,Plan2!C3)` → `of:=SOMA([.A1:.B2];[$Plan2.C3])`.
+/// `SUM(A1:B2,Sheet2!C3)` → `of:=SUM([.A1:.B2];[$Sheet2.C3])`.
 String csfToOdsFormula(String f) {
   if (f.startsWith('=')) f = f.substring(1);
   final out = StringBuffer('of:=');
@@ -195,7 +195,7 @@ String _a1RefToOds(Match m) {
   return b == null ? '[$s$a]' : '[$s$a:.$b]';
 }
 
-/// `$Plan1.$A$1:.$B$5` → (`Plan1`, `$A$1:$B$5`), como `ods_to_csf_3D`.
+/// `$Sheet1.$A$1:.$B$5` → (`Sheet1`, `$A$1:$B$5`), like `ods_to_csf_3D`.
 (String, String) odsToCsf3D(String r) {
   final ends = _splitOutsideQuotes(r, 58);
   final (sheet, a) = _splitSheet(ends[0]);
@@ -211,7 +211,7 @@ String _a1RefToOds(Match m) {
   return (s, range);
 }
 
-/// `Plan1!$A$1:$B$5` → `Plan1.$A$1:.$B$5` (`csf_to_ods_3D`).
+/// `Sheet1!$A$1:$B$5` → `Sheet1.$A$1:.$B$5` (`csf_to_ods_3D`).
 String csfToOds3D(String r) {
   final bang = r.lastIndexOf('!');
   if (bang < 0) return r.replaceFirst(':', ':.');

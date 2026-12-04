@@ -1,23 +1,23 @@
-/// Pasta de trabalho, equivalente ao objeto `Workbook` do SheetJS.
+/// Workbook, equivalent to SheetJS's `Workbook` object.
 library;
 
 import 'worksheet.dart';
 
-/// Nome definido (`wb.Workbook.Names[i]`).
+/// Defined name (`wb.Workbook.Names[i]`).
 class DefinedName {
-  /// Nome (`Name`).
+  /// Name (`Name`).
   String name;
 
-  /// Referência ou fórmula (`Ref`), como `Planilha1!$A$1:$B$5`.
+  /// Reference or formula (`Ref`), such as `Sheet1!$A$1:$B$5`.
   String ref;
 
-  /// Índice da planilha quando o nome é local (`Sheet`); `null` = global.
+  /// Sheet index when the name is local (`Sheet`); `null` = global.
   int? sheet;
 
-  /// Comentário (`Comment`).
+  /// Comment (`Comment`).
   String? comment;
 
-  /// Oculto (`Hidden`).
+  /// Hidden (`Hidden`).
   bool hidden;
 
   DefinedName(this.name, this.ref, {this.sheet, this.comment, this.hidden = false});
@@ -26,37 +26,37 @@ class DefinedName {
   String toString() => 'DefinedName($name = $ref${sheet == null ? '' : ' @$sheet'})';
 }
 
-/// Propriedades de cada planilha (`wb.Workbook.Sheets[i]`).
+/// Per-sheet properties (`wb.Workbook.Sheets[i]`).
 class SheetProps {
-  /// Visibilidade (`Hidden`): 0 = visível, 1 = oculta, 2 = "muito oculta".
+  /// Visibility (`Hidden`): 0 = visible, 1 = hidden, 2 = "very hidden".
   int hidden;
 
-  /// Nome de código VBA (`CodeName`).
+  /// VBA code name (`CodeName`).
   String? codeName;
 
   SheetProps({this.hidden = 0, this.codeName});
 }
 
-/// Propriedades da pasta (`wb.Workbook.WBProps`).
+/// Workbook properties (`wb.Workbook.WBProps`).
 class WorkbookProps {
-  /// Sistema de datas de 1904 (`date1904`).
+  /// 1904 date system (`date1904`).
   bool date1904;
 
-  /// Nome de código VBA (`CodeName`).
+  /// VBA code name (`CodeName`).
   String? codeName;
 
   WorkbookProps({this.date1904 = false, this.codeName});
 }
 
-/// Dados da pasta além das planilhas (`wb.Workbook`).
+/// Workbook data beyond the sheets (`wb.Workbook`).
 class WorkbookInfo {
-  /// Nomes definidos (`Names`).
+  /// Defined names (`Names`).
   final List<DefinedName> names;
 
-  /// Propriedades por planilha (`Sheets`), na ordem de [WorkBook.sheetNames].
+  /// Per-sheet properties (`Sheets`), in the order of [WorkBook.sheetNames].
   final List<SheetProps> sheets;
 
-  /// Propriedades da pasta (`WBProps`).
+  /// Workbook properties (`WBProps`).
   final WorkbookProps props;
 
   WorkbookInfo({List<DefinedName>? names, List<SheetProps>? sheets, WorkbookProps? props})
@@ -65,7 +65,7 @@ class WorkbookInfo {
         props = props ?? WorkbookProps();
 }
 
-/// Propriedades do documento (`wb.Props`).
+/// Document properties (`wb.Props`).
 class DocumentProperties {
   String? title;
   String? subject;
@@ -98,24 +98,24 @@ class DocumentProperties {
   });
 }
 
-/// Pasta de trabalho.
+/// A workbook.
 class WorkBook {
-  /// Nomes das planilhas, na ordem (`SheetNames`).
+  /// Sheet names, in order (`SheetNames`).
   final List<String> sheetNames;
 
-  /// Planilhas por nome (`Sheets`).
+  /// Sheets by name (`Sheets`).
   final Map<String, WorkSheet> sheets;
 
-  /// Nomes definidos e propriedades (`Workbook`).
+  /// Defined names and properties (`Workbook`).
   WorkbookInfo workbook;
 
-  /// Propriedades do documento (`Props`).
+  /// Document properties (`Props`).
   DocumentProperties? props;
 
-  /// Propriedades personalizadas (`Custprops`).
+  /// Custom properties (`Custprops`).
   Map<String, Object?>? custprops;
 
-  /// Formato de origem (`bookType`): `xlsx`, `ods`, `fods`, `csv`...
+  /// Source format (`bookType`): `xlsx`, `ods`, `fods`, `csv`...
   String? bookType;
 
   WorkBook({List<String>? sheetNames, Map<String, WorkSheet>? sheets, WorkbookInfo? workbook})
@@ -123,7 +123,7 @@ class WorkBook {
         sheets = sheets ?? {},
         workbook = workbook ?? WorkbookInfo();
 
-  /// Planilha pelo nome ou pelo índice.
+  /// Sheet by name or by index.
   WorkSheet? sheet(Object nameOrIndex) {
     if (nameOrIndex is int) {
       if (nameOrIndex < 0 || nameOrIndex >= sheetNames.length) return null;
@@ -132,7 +132,7 @@ class WorkBook {
     return sheets[nameOrIndex];
   }
 
-  /// Propriedades da planilha [index], criando as que faltam.
+  /// Properties of sheet [index], creating any that are missing.
   SheetProps sheetProps(int index) {
     while (workbook.sheets.length <= index) {
       workbook.sheets.add(SheetProps());

@@ -1,5 +1,5 @@
-/// Escrita de XLSX, portada de `bits/67_wsxml.js` (escrita), `72_wbxml.js`,
-/// `47_styxml.js`, `57_cmntxml.js`, `55_vml.js` e `86_writezip.js` do SheetJS.
+/// Writing of XLSX, ported from SheetJS `bits/67_wsxml.js` (writing),
+/// `72_wbxml.js`, `47_styxml.js`, `57_cmntxml.js`, `55_vml.js` and `86_writezip.js`.
 library;
 
 import 'dart:typed_data';
@@ -21,8 +21,8 @@ const String _nsMain = 'http://schemas.openxmlformats.org/spreadsheetml/2006/mai
 const String _nsR = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const String _relBase = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
-/// Texto para XML do OOXML: escapa entidades e codifica caracteres de
-/// controle como `_xHHHH_` (e o próprio `_x` literal).
+/// Text for OOXML XML: escapes entities and encodes control characters as
+/// `_xHHHH_` (as well as a literal `_x` itself).
 String _escapeOoxml(String s) {
   var needs = false;
   for (var i = 0; i < s.length; i++) {
@@ -60,11 +60,11 @@ class _XlsxWriter {
   final List<String> sst = [];
   var sstCount = 0;
 
-  /// Formato → numFmtId; ids < 164 são da tabela padrão.
+  /// Format → numFmtId; ids < 164 belong to the default table.
   final Map<String, int> numFmtIds = {};
   final Map<int, String> customFmts = {};
 
-  /// numFmtId → índice do xf em cellXfs.
+  /// numFmtId → index of the xf in cellXfs.
   final Map<int, int> xfByFmt = {0: 0};
   final List<int> xfFmts = [0];
 
@@ -502,10 +502,10 @@ String _fmtNum(double v) {
   return s.substring(0, e);
 }
 
-/// Gera o XLSX.
+/// Generates the XLSX file.
 Uint8List writeXlsx(WorkBook wb, WriteOptions opts) => _XlsxWriter(wb, opts).write();
 
-/// Tema mínimo do Office (o Excel reclama de arquivos sem tema em alguns casos).
+/// Minimal Office theme (Excel complains about files without a theme in some cases).
 const String _themeXml = '$_xmlHeader<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" name="Office Theme">'
     '<a:themeElements><a:clrScheme name="Office">'
     '<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>'

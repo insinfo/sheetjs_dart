@@ -1,23 +1,24 @@
-/// Emulação, em Dart puro, das conversões numéricas do JavaScript usadas pelo
-/// SSF do SheetJS.
+/// Pure-Dart emulation of the JavaScript numeric conversions used by
+/// SheetJS's SSF.
 ///
-/// O objetivo é reproduzir *bit a bit* o que o V8 produz:
+/// The goal is to reproduce *bit for bit* what V8 produces:
 ///
 /// * `Number.prototype.toString`, `toFixed`, `toPrecision`, `toExponential`:
-///   o Dart VM usa a mesma biblioteca (double-conversion) que o V8, então basta
-///   corrigir as diferenças de convenção (`1.0` → `"1"`, `-0` → `"0"`, faixas de
-///   dígitos aceitas). Fora da faixa do Dart (ex.: `toFixed(30)`) usamos uma
-///   implementação exata com [BigInt].
-/// * `Math.round` (meio arredonda para +∞, diferente de `double.round`).
-/// * `Math.log`: o V8 usa o `log` do fdlibm, que difere em 1 ulp do `log` da
-///   libc em alguns valores — o que muda `Math.floor(Math.log(x)*Math.LOG10E)`
-///   perto de potências de 10. Por isso portamos o fdlibm aqui.
-/// * `Math.pow(10, n)`: o V8 não devolve a potência correta para alguns `n`
-///   (ex.: `Math.pow(10, 23) === 1e23` mas `Math.pow(10, 26)` não é `1e26`);
-///   usamos uma tabela gerada no próprio V8 (Node 22).
-/// * `Number(string)` (ToNumber) para strings.
+///   the Dart VM uses the same library (double-conversion) as V8, so it is
+///   enough to fix the differences in convention (`1.0` → `"1"`, `-0` → `"0"`,
+///   accepted digit ranges). Outside Dart's range (e.g. `toFixed(30)`) we use
+///   an exact implementation based on [BigInt].
+/// * `Math.round` (rounds half toward +∞, unlike `double.round`).
+/// * `Math.log`: V8 uses fdlibm's `log`, which differs by 1 ulp from the libc
+///   `log` for some values, which changes `Math.floor(Math.log(x)*Math.LOG10E)`
+///   near powers of 10. That is why fdlibm is ported here.
+/// * `Math.pow(10, n)`: V8 does not return the correct power for some `n`
+///   (e.g. `Math.pow(10, 23) === 1e23` but `Math.pow(10, 26)` is not `1e26`);
+///   we use a table generated in V8 itself (Node 22).
+/// * `Number(string)` (ToNumber) for strings.
 ///
-/// Só depende de `dart:math` e `dart:typed_data`, funcionando também na web.
+/// Depends only on `dart:math` and `dart:typed_data`, so it also works on the
+/// web.
 library;
 
 import 'dart:typed_data';
@@ -25,12 +26,12 @@ import 'dart:typed_data';
 /// `Math.LOG10E`.
 const double jsLog10e = 0.4342944819032518;
 
-/// `true` se `(x|0) === x` em JS, isto é, [x] é inteiro de 32 bits com sinal
-/// (inclui `-0`, pois `-0 === 0`).
+/// `true` if `(x|0) === x` in JS, i.e. [x] is a signed 32-bit integer
+/// (including `-0`, since `-0 === 0`).
 bool isInt32(double x) =>
     x >= -2147483648.0 && x <= 2147483647.0 && x == x.truncateToDouble();
 
-/// `ToInt32(x)` (o `x|0` do JS).
+/// `ToInt32(x)` (JS's `x|0`).
 int toInt32(double x) {
   if (!x.isFinite) return 0;
   if (x >= -2147483648.0 && x <= 2147483647.0) return x.truncate();
@@ -41,13 +42,14 @@ int toInt32(double x) {
   return m.toInt();
 }
 
-/// `Number.prototype.toString()` (ToString de número).
+/// `Number.prototype.toString()` (ToString applied to a number).
 ///
-/// Caminho rápido (sem a conversão nativa, que custa ~250 ns): inteiros
-/// seguros e decimais "curtos" — procura o menor número de casas `d` tal que
-/// `n / 10^d` volte exatamente a `x`; com a grade decimal bem mais larga que o
-/// ulp de `x`, esse `n` é único e é justamente a forma mais curta que o JS
-/// imprime. Fora disso cai na conversão nativa (idêntica à do V8).
+/// Fast path (avoiding the native conversion, which costs ~250 ns): safe
+/// integers and "short" decimals. It searches for the smallest number of
+/// decimal places `d` such that `n / 10^d` maps back exactly to `x`; with the
+/// decimal grid much wider than the ulp of `x`, that `n` is unique and is
+/// exactly the shortest form JS prints. Otherwise it falls back to the native
+/// conversion (identical to V8's).
 String jsNumToString(double x) {
   if (x == 0) return '0'; // cobre -0
   if (x > -9007199254740992.0 && x < 9007199254740992.0) {
@@ -58,7 +60,7 @@ String jsNumToString(double x) {
   return jsNumToStringSlow(x);
 }
 
-/// [jsNumToString] sempre pela conversão nativa (referência para testes).
+/// [jsNumToString] always via the native conversion (reference for tests).
 String jsNumToStringSlow(double x) {
   if (x == 0) return '0';
   final s = x.toString();
@@ -71,7 +73,7 @@ String jsNumToStringSlow(double x) {
   return s;
 }
 
-/// Forma decimal curta de x não inteiro com 1e-6 <= |x| < 2^53, ou null.
+/// Short decimal form of a non-integer x with 1e-6 <= |x| < 2^53, or null.
 String? _fastDecimal(double x) {
   final ax = x < 0 ? -x : x;
   if (ax < 1e-6) return null; // o JS usaria notação exponencial
@@ -90,7 +92,7 @@ String? _fastDecimal(double x) {
   return null;
 }
 
-/// Escreve `n / 10^d` (n inteiro >= 0) em notação fixa, sem expoente.
+/// Writes `n / 10^d` (n an integer >= 0) in fixed notation, without exponent.
 String _fmtScaled(int n, int d, bool neg) {
   final s = n.toString();
   String r;
@@ -106,8 +108,9 @@ String _fmtScaled(int n, int d, bool neg) {
 
 const double _splitter = 134217729.0; // 2^27 + 1 (Veltkamp)
 
-/// Erro exato do produto `a*b` (p = fl(a*b)): a*b = p + erro (Dekker).
-/// Vale sem FMA; o Dart (VM e JS) não funde multiplicação e soma.
+/// Exact error of the product `a*b` (p = fl(a*b)): a*b = p + error (Dekker).
+/// Valid without FMA; Dart (VM and JS) does not fuse multiplication and
+/// addition.
 double _twoProdErr(double a, double b, double p) {
   var t = _splitter * a;
   final ah = t - (t - a);
@@ -118,9 +121,9 @@ double _twoProdErr(double a, double b, double p) {
   return ((ah * bh - p) + ah * bl + al * bh) + al * bl;
 }
 
-/// `round_half_up(ax · 10^k)` calculado *exatamente* (como fazem `toFixed` e
-/// `toPrecision` do V8), para `ax >= 1e-200`, `0 <= k <= 22` e resultado
-/// menor que 2^52. Devolve -1 fora dessa faixa.
+/// `round_half_up(ax · 10^k)` computed *exactly* (as V8's `toFixed` and
+/// `toPrecision` do), for `ax >= 1e-200`, `0 <= k <= 22` and a result less
+/// than 2^52. Returns -1 outside that range.
 double roundScaledExact(double ax, int k) {
   if (k < 0 || k > 22 || !(ax >= 1e-200)) return -1;
   final m = _pow10[k];
@@ -135,9 +138,10 @@ double roundScaledExact(double ax, int k) {
   return f;
 }
 
-/// `x.toPrecision(p)` já sem zeros finais (e sem ponto sobrando), apenas na
-/// notação fixa. [eGuess] é uma estimativa de `floor(log10|x|)`. Devolve null
-/// se o JS usaria notação exponencial ou se sair da faixa exata.
+/// `x.toPrecision(p)` already without trailing zeros (or a dangling point),
+/// in fixed notation only. [eGuess] is an estimate of `floor(log10|x|)`.
+/// Returns null if JS would use exponential notation or if the value leaves
+/// the exact range.
 String? toPrecisionStrippedFast(double x, int p, int eGuess) {
   if (p < 1 || p > 15 || !x.isFinite || x == 0) return null;
   final ax = x < 0 ? -x : x;
@@ -166,10 +170,11 @@ String? toPrecisionStrippedFast(double x, int p, int eGuess) {
   return null;
 }
 
-/// `SSF_normalize_xl_unsafe(v)`: arredonda para 16 algarismos significativos
-/// (`toPrecision(16)`) e corta o texto em 15 (ou 15 casas, se `0.`), voltando a
-/// número. Caminho rápido exato para `1e-6 <= v < 1e15`; o resto usa a versão
-/// em texto ([jsNormalizeXlSlow]).
+/// `SSF_normalize_xl_unsafe(v)`: rounds to 16 significant digits
+/// (`toPrecision(16)`) and truncates the text to 15 digits (or 15 decimal
+/// places, if it starts with `0.`), converting it back to a number. Exact fast
+/// path for `1e-6 <= v < 1e15`; the rest uses the text version
+/// ([jsNormalizeXlSlow]).
 double jsNormalizeXl(double v) {
   if (v == v.truncateToDouble() && v.abs() < 1e15) return v;
   if (v >= 1e-6 && v < 1e15) {
@@ -233,7 +238,7 @@ double? _normalizeFast(double v) {
   return null;
 }
 
-/// Versão em texto, literal, de `SSF_normalize_xl_unsafe` (referência).
+/// Literal, text-based version of `SSF_normalize_xl_unsafe` (reference).
 double jsNormalizeXlSlow(double v) {
   final s = jsToPrecision(v, 16);
   final ei = s.indexOf('e');
@@ -251,8 +256,8 @@ double jsNormalizeXlSlow(double v) {
   return jsStringToNumber(n);
 }
 
-/// Comprimento de `"" + r` para um número já inteiro (evita alocar string no
-/// caminho comum).
+/// Length of `"" + r` for a number that is already an integer (avoids
+/// allocating a string on the common path).
 int jsNumStrLen(double r) {
   if (r >= 0 && r < 1e15 && r == r.truncateToDouble()) {
     if (r < 10) return 1;
@@ -267,7 +272,7 @@ int jsNumStrLen(double r) {
   return jsNumToString(r).length;
 }
 
-/// `Math.round(x)`: arredonda o meio para +∞ e preserva `-0`.
+/// `Math.round(x)`: rounds half toward +∞ and preserves `-0`.
 double jsRound(double x) {
   if (!x.isFinite) return x;
   final f = x.floorToDouble();
@@ -279,7 +284,7 @@ double jsRound(double x) {
 /// `Math.floor(x)`.
 double jsFloor(double x) => x.isFinite ? x.floorToDouble() : x;
 
-/// `ToIntegerOrInfinity` aplicado a um argumento numérico.
+/// `ToIntegerOrInfinity` applied to a numeric argument.
 double _toIntegerOrInf(double d) {
   if (d.isNaN) return 0;
   if (!d.isFinite) return d;
@@ -343,7 +348,7 @@ final int _hiIdx = () {
 }();
 final int _loIdx = 1 - _hiIdx;
 
-/// Decompõe x > 0 finito em m·2^q (m inteiro).
+/// Decomposes a finite x > 0 into m·2^q (m an integer).
 (BigInt, int) _decompose(double x) {
   _bd.setFloat64(0, x);
   final hi = _bd.getUint32(0);
@@ -360,7 +365,7 @@ final int _loIdx = 1 - _hiIdx;
   return (m, q);
 }
 
-/// round_half_up(x · 10^k) para x > 0.
+/// round_half_up(x · 10^k) for x > 0.
 BigInt _roundScaled(BigInt m, int q, int k) {
   var num = m;
   var den = BigInt.one;
@@ -377,7 +382,7 @@ BigInt _roundScaled(BigInt m, int q, int k) {
   return (num * BigInt.two + den) ~/ (den * BigInt.two);
 }
 
-/// Compara m·2^q com 10^e: -1, 0, 1.
+/// Compares m·2^q with 10^e: -1, 0, 1.
 int _cmpPow10(BigInt m, int q, int e) {
   var a = m;
   var b = BigInt.one;
@@ -464,15 +469,16 @@ const double _lg5 = 1.818357216161805012e-01;
 const double _lg6 = 1.531383769920937332e-01;
 const double _lg7 = 1.479819860511658591e-01;
 
-/// `Math.log(x)` exatamente como no V8.
+/// `Math.log(x)` exactly as in V8.
 double jsLog(double x) => _fdlibmLog(x);
 
-/// `Math.floor(Math.log(ax) * Math.LOG10E)` para `ax > 0`, como no V8.
+/// `Math.floor(Math.log(ax) * Math.LOG10E)` for `ax > 0`, as in V8.
 ///
-/// Atalho: o erro do cálculo em ponto flutuante é ~3e-15 (absoluto) para
-/// |log10| <= 10, então só perto (1e-13 relativo) de uma potência de 10 o
-/// resultado pode diferir do piso exato. Longe delas usamos comparações
-/// exatas com a tabela; perto delas, o cálculo literal com o log do fdlibm.
+/// Shortcut: the floating-point error of the computation is ~3e-15 (absolute)
+/// for |log10| <= 10, so the result can only differ from the exact floor near
+/// (within 1e-13 relative) a power of 10. Away from them we use exact
+/// comparisons against the table; near them, the literal computation with
+/// fdlibm's log.
 int jsFloorLog10(double ax) {
   if (ax >= 1 && ax < 1e10) {
     var e = 0;
@@ -554,8 +560,8 @@ double _fdlibmLog(double x) {
 // Math.pow(10, n)
 // ---------------------------------------------------------------------------
 
-/// `Math.pow(10, n)` como no V8 (n inteiro; NaN → NaN; n > 308 → Infinity;
-/// n < 0 cai no `1/10^-n`, que não é usado pelo SSF).
+/// `Math.pow(10, n)` as in V8 (n an integer; NaN → NaN; n > 308 → Infinity;
+/// n < 0 falls back to `1/10^-n`, which SSF does not use).
 double jsPow10(num n) {
   final d = n.toDouble();
   if (d.isNaN) return double.nan;
@@ -566,7 +572,7 @@ double jsPow10(num n) {
   throw UnsupportedError('jsPow10($n)');
 }
 
-/// Tabela gerada com `String(Math.pow(10, i))` no Node 22 (V8).
+/// Table generated with `String(Math.pow(10, i))` in Node 22 (V8).
 const List<double> _pow10 = [
   1.0, 10.0, 100.0, 1000.0, 10000.0, 100000.0,
   1000000.0, 10000000.0, 100000000.0, 1000000000.0, 10000000000.0, 100000000000.0,
@@ -648,7 +654,7 @@ final RegExp _hexLit = RegExp(r'^0[xX][0-9a-fA-F]+$');
 final RegExp _octLit = RegExp(r'^0[oO][0-7]+$');
 final RegExp _binLit = RegExp(r'^0[bB][01]+$');
 
-/// `Number(s)` do JavaScript (StringToNumber).
+/// JavaScript's `Number(s)` (StringToNumber).
 double jsStringToNumber(String s) {
   var a = 0, b = s.length;
   while (a < b && _isJsSpace(s.codeUnitAt(a))) {
@@ -683,7 +689,8 @@ double jsStringToNumber(String s) {
   return double.nan;
 }
 
-/// `String.prototype.substr(start, length)` do JS (start negativo conta do fim).
+/// JS's `String.prototype.substr(start, length)` (a negative start counts
+/// from the end).
 String jsSubstr(String s, int start, [int? length]) {
   final n = s.length;
   if (start < 0) {

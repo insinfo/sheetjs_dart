@@ -1,12 +1,12 @@
-/// Decodificação e codificação de texto sem dependências.
+/// Dependency-free text decoding and encoding.
 library;
 
 import 'dart:convert';
 import 'dart:typed_data';
 
-/// Decodifica bytes de texto, detectando BOM UTF-8, UTF-16 LE e UTF-16 BE.
-/// Sem BOM, tenta UTF-8 e cai para Latin-1 (Windows-1252 aproximado) se os
-/// bytes não forem UTF-8 válido.
+/// Decodes text bytes, detecting UTF-8, UTF-16 LE and UTF-16 BE BOMs.
+/// Without a BOM, tries UTF-8 and falls back to Latin-1 (approximately
+/// Windows-1252) if the bytes are not valid UTF-8.
 String utf8DecodeBom(Uint8List b) {
   if (b.length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF) {
     return utf8.decode(Uint8List.sublistView(b, 3), allowMalformed: true);
@@ -36,7 +36,7 @@ const List<int> _cp1252High = [
   0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178,
 ];
 
-/// Windows-1252 (o "ANSI" do Excel em português).
+/// Windows-1252 (Excel's "ANSI" code page in Portuguese locales).
 String _cp1252(Uint8List b) {
   final units = Uint16List(b.length);
   for (var i = 0; i < b.length; i++) {
@@ -46,7 +46,7 @@ String _cp1252(Uint8List b) {
   return String.fromCharCodes(units);
 }
 
-/// Texto em UTF-16 LE com BOM (formato `txt` do Excel/SheetJS).
+/// UTF-16 LE text with BOM (the Excel/SheetJS `txt` format).
 Uint8List encodeUtf16le(String s, {bool bom = true}) {
   final off = bom ? 2 : 0;
   final out = Uint8List(off + s.length * 2);
@@ -62,7 +62,7 @@ Uint8List encodeUtf16le(String s, {bool bom = true}) {
   return out;
 }
 
-/// UTF-8, opcionalmente com BOM.
+/// UTF-8, optionally with BOM.
 Uint8List encodeUtf8(String s, {bool bom = false}) {
   final body = utf8.encode(s);
   if (!bom) return body;

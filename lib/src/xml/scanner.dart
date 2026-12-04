@@ -1,14 +1,15 @@
-/// Leitor de tags XML por varredura, sem montar árvore nem usar RegExp.
+/// Scanning XML tag reader that builds no tree and uses no RegExp.
 ///
-/// Faz o papel do `xlmlregex`/`parsexmltag` do SheetJS, mas em um único passo
-/// sobre o texto: cada chamada a [XmlScanner.next] avança até a próxima tag e
-/// expõe posições; nome e atributos só viram `String` quando pedidos.
+/// Plays the role of SheetJS's `xlmlregex`/`parsexmltag`, but in a single
+/// pass over the text: each call to [XmlScanner.next] advances to the next tag
+/// and exposes positions; the name and attributes only become `String`s on
+/// request.
 library;
 
 import 'escape.dart';
 
-/// Texto de [start, end) de [s] sem marcação: decodifica entidades, descarta
-/// comentários/PIs e mantém o conteúdo de CDATA literal.
+/// Text in [start, end) of [s] without markup: decodes entities, discards
+/// comments/PIs and keeps CDATA content verbatim.
 String xmlText(String s, int start, int end) {
   final lt = s.indexOf('<', start);
   if (lt < 0 || lt >= end) return unescapeXml(s, start, end);
@@ -37,7 +38,7 @@ String xmlText(String s, int start, int end) {
   return b.toString();
 }
 
-/// Tipo do token atual.
+/// Type of the current token.
 enum XmlTokenKind {
   /// `<a ...>`
   start,
@@ -48,44 +49,44 @@ enum XmlTokenKind {
   /// `<a .../>`
   empty,
 
-  /// Comentário, instrução de processamento, CDATA ou DOCTYPE (só com
+  /// Comment, processing instruction, CDATA or DOCTYPE (only with
   /// `reportSpecial`).
   special,
 }
 
 class XmlScanner {
-  /// Texto XML completo.
+  /// Full XML text.
   final String src;
 
-  /// Devolve também comentários, PIs, CDATA e DOCTYPE como [XmlTokenKind.special].
+  /// Also returns comments, PIs, CDATA and DOCTYPE as [XmlTokenKind.special].
   final bool reportSpecial;
 
   int _pos;
 
-  /// Tipo do token atual.
+  /// Type of the current token.
   XmlTokenKind kind = XmlTokenKind.start;
 
-  /// Posição do `<` da tag atual.
+  /// Position of the `<` of the current tag.
   int tagStart = 0;
 
-  /// Posição logo depois do `>` da tag atual.
+  /// Position right after the `>` of the current tag.
   int tagEnd = 0;
 
-  /// Fim da tag anterior: o texto entre tags é `[prevEnd, tagStart)`.
+  /// End of the previous tag: the text between tags is `[prevEnd, tagStart)`.
   int prevEnd = 0;
 
-  /// Início e fim do nome qualificado (`table:table-cell`).
+  /// Start and end of the qualified name (`table:table-cell`).
   int nameStart = 0, nameEnd = 0;
 
-  /// Início do nome local (depois do `:`).
+  /// Start of the local name (after the `:`).
   int localStart = 0;
 
-  /// Fim dos atributos (antes de `/>` ou `>`).
+  /// End of the attributes (before `/>` or `>`).
   int _attrEnd = 0;
 
   XmlScanner(this.src, {this.reportSpecial = false, int start = 0}) : _pos = start;
 
-  /// Posição de leitura atual.
+  /// Current read position.
   int get position => _pos;
   set position(int p) => _pos = p;
 
@@ -93,10 +94,10 @@ class XmlScanner {
   bool get isEnd => kind == XmlTokenKind.end;
   bool get isEmpty => kind == XmlTokenKind.empty;
 
-  /// Abre um elemento (com ou sem conteúdo).
+  /// Opens an element (with or without content).
   bool get opens => kind == XmlTokenKind.start || kind == XmlTokenKind.empty;
 
-  /// Avança para a próxima tag. Devolve `false` no fim do texto.
+  /// Advances to the next tag. Returns `false` at the end of the text.
   bool next() {
     final s = src;
     final n = s.length;
@@ -190,24 +191,24 @@ class XmlScanner {
     return s.length;
   }
 
-  /// Nome qualificado da tag atual.
+  /// Qualified name of the current tag.
   String get name => src.substring(nameStart, nameEnd);
 
-  /// Nome local (sem prefixo).
+  /// Local name (without prefix).
   String get localName => src.substring(localStart, nameEnd);
 
-  /// O nome qualificado é [qname]? Não aloca.
+  /// Whether the qualified name is [qname]. Does not allocate.
   bool nameIs(String qname) =>
       nameEnd - nameStart == qname.length && src.startsWith(qname, nameStart);
 
-  /// O nome local é [local]? Não aloca.
+  /// Whether the local name is [local]. Does not allocate.
   bool localIs(String local) =>
       nameEnd - localStart == local.length && src.startsWith(local, localStart);
 
-  /// Texto bruto da tag atual, de `<` a `>`.
+  /// Raw text of the current tag, from `<` to `>`.
   String get raw => src.substring(tagStart, tagEnd);
 
-  /// Valor (já decodificado) do atributo de nome qualificado [qname].
+  /// Value (already decoded) of the attribute with qualified name [qname].
   String? attr(String qname) {
     final s = src;
     var i = nameEnd;
@@ -244,7 +245,7 @@ class XmlScanner {
     return null;
   }
 
-  /// Valor do primeiro atributo cujo nome local é [local], com qualquer prefixo.
+  /// Value of the first attribute whose local name is [local], with any prefix.
   String? attrLocal(String local) {
     final s = src;
     var i = nameEnd;
@@ -285,8 +286,8 @@ class XmlScanner {
     return null;
   }
 
-  /// Todos os atributos, na ordem, com nomes qualificados e valores
-  /// decodificados.
+  /// All attributes, in order, with qualified names and decoded
+  /// values.
   void forEachAttr(void Function(String name, String value) f) {
     final s = src;
     var i = nameEnd;
@@ -321,8 +322,8 @@ class XmlScanner {
     }
   }
 
-  /// Atributos como mapa. Com [local], as chaves ficam sem prefixo (como o
-  /// `parsexmltag` do SheetJS); a primeira ocorrência de cada nome vence.
+  /// Attributes as a map. With [local], the keys have no prefix (like
+  /// SheetJS's `parsexmltag`); the first occurrence of each name wins.
   Map<String, String> attrs({bool local = false}) {
     final m = <String, String>{};
     forEachAttr((k, v) {
@@ -336,12 +337,12 @@ class XmlScanner {
     return m;
   }
 
-  /// Texto decodificado de [from] até o início da tag atual. Comentários e PIs
-  /// no meio são descartados; o conteúdo de CDATA é mantido literal.
+  /// Decoded text from [from] to the start of the current tag. Comments and PIs
+  /// in between are discarded; CDATA content is kept verbatim.
   String textSince(int from) => xmlText(src, from, tagStart);
 
-  /// Pula o conteúdo do elemento atual até o fechamento correspondente.
-  /// Devolve a posição do `<` da tag de fechamento.
+  /// Skips the content of the current element up to the matching closing tag.
+  /// Returns the position of the `<` of the closing tag.
   int skipElement() {
     if (kind != XmlTokenKind.start) return tagStart;
     var depth = 1;

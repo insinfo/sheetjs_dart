@@ -1,6 +1,6 @@
-/// Propriedades do documento: `meta.xml` (ODS) e `docProps/core.xml` /
-/// `docProps/app.xml` (XLSX), como `bits/33_coreprops.js` e
-/// `bits/34_extprops.js` do SheetJS.
+/// Document properties: `meta.xml` (ODS) and `docProps/core.xml` /
+/// `docProps/app.xml` (XLSX), like SheetJS `bits/33_coreprops.js` and
+/// `bits/34_extprops.js`.
 library;
 
 import '../model/workbook.dart';
@@ -10,7 +10,7 @@ import '../xml/scanner.dart';
 
 export '../utils/text.dart' show utf8DecodeBom;
 
-/// Lê o `meta.xml` do ODS (ou o `<office:meta>` de um FODS).
+/// Reads the ODS `meta.xml` (or the `<office:meta>` of a FODS file).
 DocumentProperties parseOdsMeta(String xml) {
   final p = DocumentProperties();
   final sc = XmlScanner(xml);
@@ -46,7 +46,7 @@ DocumentProperties parseOdsMeta(String xml) {
   return p;
 }
 
-/// Lê o `docProps/core.xml` do XLSX.
+/// Reads the XLSX `docProps/core.xml`.
 DocumentProperties parseCoreProps(String xml, [DocumentProperties? into]) {
   final p = into ?? DocumentProperties();
   final sc = XmlScanner(xml);
@@ -82,7 +82,7 @@ DocumentProperties parseCoreProps(String xml, [DocumentProperties? into]) {
   return p;
 }
 
-/// Lê o `docProps/app.xml` do XLSX.
+/// Reads the XLSX `docProps/app.xml`.
 DocumentProperties parseExtProps(String xml, [DocumentProperties? into]) {
   final p = into ?? DocumentProperties();
   final sc = XmlScanner(xml);
@@ -113,7 +113,7 @@ String _iso(DateTime d) {
   return '${u.year.toString().padLeft(4, '0')}-${two(u.month)}-${two(u.day)}T${two(u.hour)}:${two(u.minute)}:${two(u.second)}Z';
 }
 
-/// `meta.xml` do ODS.
+/// ODS `meta.xml`.
 String writeOdsMeta(DocumentProperties? p) {
   final b = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<office:document-meta '
@@ -127,7 +127,7 @@ String writeOdsMeta(DocumentProperties? p) {
   return b.toString();
 }
 
-/// Conteúdo de `<office:meta>` sem o envelope (usado também no FODS).
+/// Content of `<office:meta>` without the envelope (also used for FODS).
 String odsMetaBody(DocumentProperties? p) {
   if (p == null) return '';
   final b = StringBuffer();
@@ -146,7 +146,7 @@ String odsMetaBody(DocumentProperties? p) {
   return b.toString();
 }
 
-/// `docProps/core.xml` do XLSX.
+/// XLSX `docProps/core.xml`.
 String writeCoreProps(DocumentProperties? p) {
   final b = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<cp:coreProperties '
@@ -177,7 +177,7 @@ String writeCoreProps(DocumentProperties? p) {
   return b.toString();
 }
 
-/// `docProps/app.xml` do XLSX.
+/// XLSX `docProps/app.xml`.
 String writeExtProps(WorkBook wb) {
   final b = StringBuffer(
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Properties '

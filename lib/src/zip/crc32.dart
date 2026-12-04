@@ -1,13 +1,13 @@
-/// CRC-32 (IEEE 802.3, polinômio refletido 0xEDB88320) — o mesmo do zlib,
-/// do ZIP e do PNG.
+/// CRC-32 (IEEE 802.3, reflected polynomial 0xEDB88320) — the same one used by
+/// zlib, ZIP and PNG.
 ///
-/// Implementação "slicing-by-8": oito tabelas de 256 entradas permitem
-/// processar 8 bytes por iteração com 8 consultas independentes.
+/// "Slicing-by-8" implementation: eight 256-entry tables allow processing
+/// 8 bytes per iteration with 8 independent lookups.
 library;
 
 import 'dart:typed_data';
 
-/// Oito tabelas de 256 entradas, concatenadas (tabela k começa em k * 256).
+/// Eight 256-entry tables, concatenated (table k starts at k * 256).
 final Uint32List _tables = _buildTables();
 
 Uint32List _buildTables() {
@@ -29,10 +29,10 @@ Uint32List _buildTables() {
   return t;
 }
 
-/// Calcula o CRC-32 de `data[start:end]`.
+/// Computes the CRC-32 of `data[start:end]`.
 ///
-/// É incremental: passar em [crc] o resultado de uma chamada anterior continua
-/// o cálculo, ou seja, `crc32(b, crc32(a)) == crc32(a + b)`.
+/// The computation is incremental: passing the result of a previous call as
+/// [crc] continues it, i.e. `crc32(b, crc32(a)) == crc32(a + b)`.
 int crc32(List<int> data, [int crc = 0, int start = 0, int? end]) {
   end = RangeError.checkValidRange(start, end, data.length);
   final t = _tables;
@@ -45,8 +45,8 @@ int crc32(List<int> data, [int crc = 0, int start = 0, int? end]) {
   return (c ^ 0xFFFFFFFF) & 0xFFFFFFFF;
 }
 
-/// Caminho rápido para [Uint8List]: lê 8 bytes por iteração com [ByteData]
-/// (função separada para que o compilador AOT especialize os acessos).
+/// Fast path for [Uint8List]: reads 8 bytes per iteration with [ByteData]
+/// (a separate function so that the AOT compiler specializes the accesses).
 int _crcBytes(Uint8List data, int c, int i, int end) {
   final t = _tables;
   final bd = ByteData.sublistView(data);

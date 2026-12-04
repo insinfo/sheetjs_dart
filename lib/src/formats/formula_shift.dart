@@ -1,6 +1,6 @@
-/// Deslocamento de referências A1 em fórmulas compartilhadas do XLSX
-/// (`shift_formula_xlsx` do SheetJS): a fórmula da célula mestre é copiada
-/// para as demais células do grupo, movendo as referências relativas.
+/// Shifting of A1 references in XLSX shared formulas
+/// (SheetJS `shift_formula_xlsx`): the formula of the master cell is copied
+/// to the other cells of the group, moving the relative references.
 library;
 
 import '../model/address.dart';
@@ -11,7 +11,7 @@ final RegExp _ref = RegExp(
 bool _identChar(int c) =>
     (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95 || c == 46 || c > 127;
 
-/// Desloca as referências relativas de [f] em [dr] linhas e [dc] colunas.
+/// Shifts the relative references of [f] by [dr] rows and [dc] columns.
 String shiftFormula(String f, int dr, int dc) {
   if (dr == 0 && dc == 0) return f;
   final out = StringBuffer();

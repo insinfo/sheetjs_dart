@@ -1,4 +1,4 @@
-/// API principal, equivalente ao objeto `XLSX` do SheetJS
+/// Main API, equivalent to the SheetJS `XLSX` object
 /// (`bits/87_read.js`, `88_write.js`, `95_api.js`).
 library;
 
@@ -18,10 +18,10 @@ import 'utils/text.dart';
 import 'utils/utils.dart';
 import 'zip/zip.dart';
 
-/// Formatos de entrada reconhecidos por [XLSX.read].
+/// Input formats recognized by [XLSX.read].
 enum InputFormat { xlsx, ods, fods, csv, html }
 
-/// Ponto de entrada da biblioteca (o `XLSX` do SheetJS).
+/// Entry point of the library (the SheetJS `XLSX`).
 ///
 /// ```dart
 /// final wb = XLSX.read(bytes);
@@ -29,13 +29,13 @@ enum InputFormat { xlsx, ods, fods, csv, html }
 /// final out = XLSX.write(wb, const WriteOptions(bookType: BookType.ods));
 /// ```
 abstract final class XLSX {
-  /// Versão do SheetJS em que o port se baseia.
+  /// SheetJS version on which this port is based.
   static const String version = '0.20.3';
 
-  /// Utilitários (`XLSX.utils`).
+  /// Utilities (`XLSX.utils`).
   static const SheetUtils utils = SheetUtils();
 
-  /// Detecta o formato de [bytes] pela assinatura e pelo conteúdo.
+  /// Detects the format of [bytes] from its signature and content.
   static InputFormat? detect(Uint8List bytes) {
     if (ZipArchive.isZip(bytes)) {
       final zip = ZipArchive.decode(bytes);
@@ -71,8 +71,8 @@ abstract final class XLSX {
     return InputFormat.csv;
   }
 
-  /// Lê uma planilha (`XLSX.read`). [data] pode ser `Uint8List`, `List<int>`
-  /// ou `String` (texto já decodificado: CSV, HTML ou FODS).
+  /// Reads a workbook (`XLSX.read`). [data] may be a `Uint8List`, `List<int>`
+  /// or `String` (already decoded text: CSV, HTML or FODS).
   static WorkBook read(Object data, [ReadOptions opts = const ReadOptions()]) {
     if (data is String) return _readText(data, opts);
     final bytes = data is Uint8List ? data : Uint8List.fromList(data as List<int>);
@@ -119,7 +119,7 @@ abstract final class XLSX {
     return ws;
   }
 
-  /// Gera o arquivo (`XLSX.write` com `type: "buffer"`).
+  /// Generates the file (`XLSX.write` with `type: "buffer"`).
   static Uint8List write(WorkBook wb, [WriteOptions opts = const WriteOptions()]) {
     switch (opts.bookType) {
       case BookType.xlsx:
@@ -141,8 +141,8 @@ abstract final class XLSX {
     }
   }
 
-  /// Texto do arquivo, para formatos de texto (`XLSX.write` com
-  /// `type: "string"`): CSV, TXT (sem a codificação UTF-16), HTML e FODS.
+  /// Text of the file, for text formats (`XLSX.write` with
+  /// `type: "string"`): CSV, TXT (without the UTF-16 encoding), HTML and FODS.
   static String writeString(WorkBook wb, [WriteOptions opts = const WriteOptions(bookType: BookType.csv)]) {
     switch (opts.bookType) {
       case BookType.csv:

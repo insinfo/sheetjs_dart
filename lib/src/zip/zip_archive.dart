@@ -1,8 +1,9 @@
-/// Leitura e escrita de arquivos ZIP (inclusive ZIP64), sem dependências.
+/// Reading and writing of ZIP files (including ZIP64), with no dependencies.
 ///
-/// A leitura é feita pelo diretório central; os dados de cada entrada só são
-/// descomprimidos quando [ZipEntry.content] é acessado. A escrita aceita
-/// copiar entradas de outro arquivo sem recomprimi-las ([ZipWriter.addEntry]).
+/// Reading goes through the central directory; each entry's data is only
+/// decompressed when [ZipEntry.content] is accessed. Writing supports
+/// copying entries from another archive without recompressing them
+/// ([ZipWriter.addEntry]).
 library;
 
 import 'dart:convert';
@@ -31,8 +32,8 @@ int _u16(Uint8List b, int p) => b[p] | (b[p + 1] << 8);
 int _u32(Uint8List b, int p) =>
     (b[p] | (b[p + 1] << 8) | (b[p + 2] << 16)) + b[p + 3] * 0x1000000;
 
-/// Lê um inteiro de 64 bits sem usar deslocamentos acima de 32 bits (seguro na
-/// web até 2^53).
+/// Reads a 64-bit integer without using shifts above 32 bits (safe on the
+/// web up to 2^53).
 int _u64(Uint8List b, int p) => _u32(b, p) + _u32(b, p + 4) * _two32;
 
 void _w16(Uint8List b, int p, int v) {
@@ -52,14 +53,14 @@ void _w64(Uint8List b, int p, int v) {
   _w32(b, p + 4, v ~/ _two32);
 }
 
-/// Metade superior (0x80..0xFF) da página de código 437 (IBM PC).
+/// Upper half (0x80..0xFF) of code page 437 (IBM PC).
 const String _cp437High = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»'
     '░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀'
     'αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 
-/// Decodifica um nome de entrada. Com o bit 11 ligado é UTF-8; sem ele,
-/// tenta UTF-8 estrito (muitos programas gravam UTF-8 sem o bit) e, se
-/// falhar, usa CP437, a codificação definida pela especificação.
+/// Decodes an entry name. With bit 11 set it is UTF-8; without it, tries
+/// strict UTF-8 (many programs write UTF-8 without the bit) and, if that
+/// fails, uses CP437, the encoding defined by the specification.
 String _decodeName(Uint8List b, bool utf8Flag) {
   var ascii = true;
   for (var i = 0; i < b.length; i++) {
@@ -101,21 +102,21 @@ int _dosDate(DateTime t) {
   return ((y - 1980) << 9) | (t.month << 5) | t.day;
 }
 
-/// Uma entrada (arquivo ou diretório) de um arquivo ZIP.
+/// An entry (file or directory) of a ZIP archive.
 class ZipEntry {
-  /// Caminho da entrada, com `/` como separador.
+  /// Entry path, with `/` as the separator.
   final String name;
 
-  /// Método de compressão: 0 = stored, 8 = deflate.
+  /// Compression method: 0 = stored, 8 = deflate.
   final int method;
 
-  /// CRC-32 dos dados descomprimidos.
+  /// CRC-32 of the uncompressed data.
   final int crc32;
 
-  /// Tamanho dos dados comprimidos, em bytes.
+  /// Size of the compressed data, in bytes.
   final int compressedSize;
 
-  /// Tamanho dos dados descomprimidos, em bytes.
+  /// Size of the uncompressed data, in bytes.
   final int uncompressedSize;
 
   final int _flags;
@@ -125,7 +126,7 @@ class ZipEntry {
   final int _versionNeeded;
   final int _externalAttributes;
 
-  /// Origem dos bytes comprimidos: `_src[_dataStart : _dataStart + compressedSize]`.
+  /// Source of the compressed bytes: `_src[_dataStart : _dataStart + compressedSize]`.
   final Uint8List _src;
   final int _dataStart;
 
@@ -157,10 +158,10 @@ class ZipEntry {
         _dataStart = dataStart,
         _content = content;
 
-  /// Data de modificação (horário local, resolução de 2 s, formato MS-DOS).
+  /// Modification date (local time, 2 s resolution, MS-DOS format).
   DateTime? get lastModified => _fromDos(_dosTimeValue, _dosDateValue);
 
-  /// `true` se a entrada é um diretório (nome terminado em `/`).
+  /// `true` if the entry is a directory (name ending in `/`).
   bool get isDirectory =>
       name.endsWith('/') ||
       name.endsWith('\\') ||
@@ -168,13 +169,13 @@ class ZipEntry {
           (_versionMadeBy >> 8) == 0 &&
           (_externalAttributes & 0x10) != 0);
 
-  /// Os bytes comprimidos, exatamente como estão no arquivo (sem cópia).
+  /// The compressed bytes, exactly as stored in the archive (no copy).
   Uint8List get rawData => _raw ??=
       Uint8List.sublistView(_src, _dataStart, _dataStart + compressedSize);
 
-  /// O conteúdo descomprimido. É calculado no primeiro acesso e guardado em
-  /// cache; o CRC-32 e o tamanho são conferidos ([FormatException] se não
-  /// baterem). Para entradas stored é uma visão dos bytes do arquivo.
+  /// The uncompressed content. It is computed on first access and cached;
+  /// the CRC-32 and size are verified ([FormatException] if they do not
+  /// match). For stored entries it is a view of the archive's bytes.
   Uint8List get content {
     final cached = _content;
     if (cached != null) return cached;
@@ -203,7 +204,7 @@ class ZipEntry {
     return _content = data;
   }
 
-  /// O conteúdo decodificado como UTF-8 (sem BOM; sequências inválidas viram
+  /// The content decoded as UTF-8 (without BOM; invalid sequences become
   /// U+FFFD).
   String get text {
     var c = content;
@@ -218,9 +219,9 @@ class ZipEntry {
       '$compressedSize -> $uncompressedSize bytes)';
 }
 
-/// Um arquivo ZIP lido em memória.
+/// A ZIP archive read into memory.
 class ZipArchive {
-  /// As entradas, na ordem do diretório central.
+  /// The entries, in central directory order.
   final List<ZipEntry> entries;
 
   Map<String, ZipEntry>? _byName;
@@ -228,15 +229,15 @@ class ZipArchive {
 
   ZipArchive._(this.entries);
 
-  /// `true` se [bytes] começa com a assinatura de um ZIP (`PK\x03\x04`) ou de
-  /// um ZIP vazio (`PK\x05\x06`).
+  /// `true` if [bytes] starts with the signature of a ZIP (`PK\x03\x04`) or
+  /// of an empty ZIP (`PK\x05\x06`).
   static bool isZip(Uint8List bytes) {
     if (bytes.length < 4 || bytes[0] != 0x50 || bytes[1] != 0x4B) return false;
     return (bytes[2] == 3 && bytes[3] == 4) || (bytes[2] == 5 && bytes[3] == 6);
   }
 
-  /// Lê um arquivo ZIP a partir do diretório central. Lança
-  /// [FormatException] se a estrutura estiver inválida.
+  /// Reads a ZIP archive from its central directory. Throws
+  /// [FormatException] if the structure is invalid.
   static ZipArchive decode(Uint8List bytes) {
     final len = bytes.length;
     if (len < 22) {
@@ -405,9 +406,9 @@ class ZipArchive {
     return s;
   }
 
-  /// Procura uma entrada pelo nome. Primeiro compara exatamente; se não
-  /// achar, compara sem diferenciar maiúsculas/minúsculas, tratando `\` como
-  /// `/` e ignorando `/` no início.
+  /// Looks up an entry by name. First compares exactly; if not found,
+  /// compares case-insensitively, treating `\` as `/` and ignoring a
+  /// leading `/`.
   ZipEntry? find(String name) {
     final byName = _byName ??= () {
       final m = <String, ZipEntry>{};
@@ -428,19 +429,19 @@ class ZipArchive {
     return byNorm[_normalize(name)];
   }
 
-  /// `true` se [find] encontra uma entrada com esse nome.
+  /// `true` if [find] finds an entry with this name.
   bool contains(String name) => find(name) != null;
 }
 
-/// Monta um arquivo ZIP em memória. A ordem das entradas é a ordem de
-/// inclusão (importante no ODS, em que `mimetype` deve vir primeiro, stored e
-/// sem campo extra).
+/// Builds a ZIP archive in memory. Entries are written in the order they
+/// are added (important for ODS, where `mimetype` must come first, stored
+/// and without an extra field).
 class ZipWriter {
   final List<ZipEntry> _entries = [];
 
-  /// Adiciona um arquivo. Com [compress], usa DEFLATE no nível [level], mas
-  /// grava stored se a compressão não reduzir o tamanho. Os bytes de [data]
-  /// não são copiados: não os altere antes de [finish].
+  /// Adds a file. With [compress], uses DEFLATE at level [level], but stores
+  /// it uncompressed if compression does not reduce the size. The bytes of
+  /// [data] are not copied: do not modify them before [finish].
   void addFile(String name, Uint8List data,
       {bool compress = true, int level = 6, DateTime? lastModified}) {
     final crcValue = crc.crc32(data);
@@ -473,15 +474,15 @@ class ZipWriter {
     ));
   }
 
-  /// Adiciona um texto codificado em UTF-8 (sem BOM).
+  /// Adds text encoded as UTF-8 (without BOM).
   void addString(String name, String content,
       {bool compress = true, int level = 6}) {
     addFile(name, utf8.encode(content), compress: compress, level: level);
   }
 
-  /// Copia [entry] (normalmente de outro [ZipArchive]) sem recomprimir:
-  /// reaproveita os bytes comprimidos, o CRC, os tamanhos e a data. [name]
-  /// permite renomear a entrada.
+  /// Copies [entry] (usually from another [ZipArchive]) without recompressing:
+  /// reuses the compressed bytes, the CRC, the sizes and the date. [name]
+  /// allows renaming the entry.
   void addEntry(ZipEntry entry, {String? name}) {
     _entries.add(ZipEntry._(
       name: name ?? entry.name,
@@ -502,8 +503,8 @@ class ZipWriter {
     ));
   }
 
-  /// Gera o arquivo ZIP: cabeçalhos locais + dados, diretório central e
-  /// registro final (ZIP64 só quando algum valor não cabe em 32/16 bits).
+  /// Generates the ZIP archive: local headers + data, central directory and
+  /// end record (ZIP64 only when some value does not fit in 32/16 bits).
   Uint8List finish() {
     final n = _entries.length;
     final names = List<Uint8List>.filled(n, Uint8List(0));

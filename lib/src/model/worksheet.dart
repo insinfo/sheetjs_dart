@@ -1,87 +1,87 @@
-/// Planilha, equivalente ao objeto `Worksheet` do SheetJS em modo denso
-/// (`ws["!data"]`), que é o modo rápido: as células ficam em listas de linhas,
-/// sem um mapa de strings `"A1"`.
+/// Worksheet, equivalent to SheetJS's `Worksheet` object in dense mode
+/// (`ws["!data"]`), which is the fast mode: cells are stored in lists of
+/// rows, without a map of `"A1"` strings.
 library;
 
 import 'address.dart';
 import 'cell.dart';
 
-/// Propriedades de uma coluna (`ws["!cols"][C]`).
+/// Column properties (`ws["!cols"][C]`).
 class ColInfo {
-  /// Largura em pixels (`wpx`).
+  /// Width in pixels (`wpx`).
   double? wpx;
 
-  /// Largura em caracteres (`wch`).
+  /// Width in characters (`wch`).
   double? wch;
 
-  /// Largura no padrão do Excel (`width`, "MDW").
+  /// Width in Excel's standard unit (`width`, "MDW").
   double? width;
 
-  /// Oculta.
+  /// Hidden.
   bool hidden;
 
-  /// Nível do agrupamento (outline).
+  /// Outline (grouping) level.
   int? level;
 
   ColInfo({this.wpx, this.wch, this.width, this.hidden = false, this.level});
 }
 
-/// Propriedades de uma linha (`ws["!rows"][R]`).
+/// Row properties (`ws["!rows"][R]`).
 class RowInfo {
-  /// Altura em pixels (`hpx`).
+  /// Height in pixels (`hpx`).
   double? hpx;
 
-  /// Altura em pontos (`hpt`).
+  /// Height in points (`hpt`).
   double? hpt;
 
-  /// Oculta.
+  /// Hidden.
   bool hidden;
 
-  /// Nível do agrupamento (outline).
+  /// Outline (grouping) level.
   int? level;
 
   RowInfo({this.hpx, this.hpt, this.hidden = false, this.level});
 }
 
-/// Uma planilha.
+/// A worksheet.
 ///
-/// As células ficam em [data] (`ws["!data"]`), indexadas por linha e coluna
-/// base zero. O intervalo usado é [ref] (`ws["!ref"]`).
+/// Cells are stored in [data] (`ws["!data"]`), indexed by zero-based row
+/// and column. The used range is [ref] (`ws["!ref"]`).
 class WorkSheet {
-  /// Linhas da planilha; cada linha é uma lista de células (`null` = vazia).
+  /// Sheet rows; each row is a list of cells (`null` = empty).
   final List<List<Cell?>?> data;
 
-  /// Intervalo usado (`!ref`). `null` = planilha vazia.
+  /// Used range (`!ref`). `null` = empty sheet.
   CellRange? ref;
 
-  /// Intervalo completo quando `sheetRows` cortou a leitura (`!fullref`).
+  /// Full range when `sheetRows` truncated the read (`!fullref`).
   CellRange? fullref;
 
-  /// Células mescladas (`!merges`).
+  /// Merged cells (`!merges`).
   List<CellRange> merges = [];
 
-  /// Colunas (`!cols`), por índice.
+  /// Columns (`!cols`), by index.
   List<ColInfo?>? cols;
 
-  /// Linhas (`!rows`), por índice.
+  /// Rows (`!rows`), by index.
   List<RowInfo?>? rows;
 
-  /// Autofiltro (`!autofilter.ref`).
+  /// Autofilter (`!autofilter.ref`).
   CellRange? autofilter;
 
-  /// Margens de impressão (`!margins`), em polegadas.
+  /// Print margins (`!margins`), in inches.
   Map<String, double>? margins;
 
   WorkSheet() : data = [];
 
   WorkSheet.fromData(this.data, {this.ref});
 
-  /// `!ref` como texto (`"A1:C10"`), ou `null`.
+  /// `!ref` as text (`"A1:C10"`), or `null`.
   String? get refString => ref == null ? null : encodeRange(ref!);
   set refString(String? value) =>
       ref = value == null ? null : decodeRange(value);
 
-  /// Célula em [r], [c] (base zero), ou `null`.
+  /// Cell at [r], [c] (zero-based), or `null`.
   Cell? cellAt(int r, int c) {
     if (r < 0 || r >= data.length) return null;
     final row = data[r];
@@ -89,8 +89,8 @@ class WorkSheet {
     return row[c];
   }
 
-  /// Grava a célula em [r], [c]. Com [expandRef] (padrão), amplia [ref] para
-  /// incluir a célula, o que o SheetJS deixa a cargo de quem chama.
+  /// Writes the cell at [r], [c]. With [expandRef] (the default), expands
+  /// [ref] to include the cell, which SheetJS leaves to the caller.
   void setCellAt(int r, int c, Cell? cell, {bool expandRef = true}) {
     if (r < 0 || c < 0) throw RangeError('endereço inválido: ($r, $c)');
     while (data.length <= r) {
@@ -121,25 +121,25 @@ class WorkSheet {
     if (c > rf.e.c) rf.e.c = c;
   }
 
-  /// Célula pelo endereço A1 (`ws["A1"]`).
+  /// Cell by A1 address (`ws["A1"]`).
   Cell? operator [](String a1) {
     final a = decodeCell(a1);
     return cellAt(a.r, a.c);
   }
 
-  /// Grava a célula pelo endereço A1 (`ws["A1"] = cell`), ampliando [ref].
+  /// Writes the cell by A1 address (`ws["A1"] = cell`), expanding [ref].
   void operator []=(String a1, Cell? cell) {
     final a = decodeCell(a1);
     setCellAt(a.r, a.c, cell);
   }
 
-  /// Apaga a célula.
+  /// Deletes the cell.
   void remove(String a1) {
     final a = decodeCell(a1);
     setCellAt(a.r, a.c, null, expandRef: false);
   }
 
-  /// Todas as células não nulas, em ordem de linha e coluna.
+  /// All non-null cells, in row and column order.
   Iterable<(int r, int c, Cell cell)> get cells sync* {
     for (var r = 0; r < data.length; r++) {
       final row = data[r];
@@ -151,8 +151,8 @@ class WorkSheet {
     }
   }
 
-  /// Recalcula [ref] a partir das células presentes (útil depois de apagar
-  /// células). Planilha vazia fica com `ref = null`.
+  /// Recomputes [ref] from the cells present (useful after deleting
+  /// cells). An empty sheet ends up with `ref = null`.
   void updateRef() {
     var sr = -1, sc = 1 << 30, er = -1, ec = -1;
     for (var r = 0; r < data.length; r++) {

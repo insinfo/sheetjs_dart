@@ -1,11 +1,11 @@
-/// DOM XML leve, usada para editar documentos preservando o que não foi
-/// tocado: ordem e prefixos dos atributos, comentários, PIs e espaços.
+/// Lightweight XML DOM, used to edit documents while preserving whatever was
+/// not touched: attribute order and prefixes, comments, PIs and whitespace.
 library;
 
 import 'escape.dart';
 import 'scanner.dart';
 
-/// Nó da árvore.
+/// A tree node.
 sealed class XmlNode {
   XmlElement? parent;
 
@@ -19,7 +19,7 @@ sealed class XmlNode {
   }
 }
 
-/// Texto (já decodificado).
+/// Text (already decoded).
 final class XmlText extends XmlNode {
   String text;
   XmlText(this.text);
@@ -28,7 +28,7 @@ final class XmlText extends XmlNode {
   void writeTo(StringSink out) => out.write(escapeXmlText(text));
 }
 
-/// Trecho mantido como está: comentário, PI, CDATA ou DOCTYPE.
+/// A fragment kept as is: comment, PI, CDATA or DOCTYPE.
 final class XmlRaw extends XmlNode {
   final String raw;
   XmlRaw(this.raw);
@@ -37,18 +37,18 @@ final class XmlRaw extends XmlNode {
   void writeTo(StringSink out) => out.write(raw);
 }
 
-/// Elemento.
+/// An element.
 final class XmlElement extends XmlNode {
-  /// Nome qualificado (`table:table-cell`).
+  /// Qualified name (`table:table-cell`).
   String name;
 
-  /// Nomes dos atributos, na ordem original.
+  /// Attribute names, in their original order.
   final List<String> attrNames;
 
-  /// Valores dos atributos (decodificados), na mesma ordem de [attrNames].
+  /// Attribute values (decoded), in the same order as [attrNames].
   final List<String> attrValues;
 
-  /// Filhos.
+  /// Children.
   final List<XmlNode> children;
 
   XmlElement(this.name, {Map<String, String>? attributes, List<XmlNode>? children})
@@ -65,13 +65,13 @@ final class XmlElement extends XmlNode {
 
   XmlElement._raw(this.name, this.attrNames, this.attrValues) : children = [];
 
-  /// Nome local, sem prefixo.
+  /// Local name, without prefix.
   String get localName {
     final i = name.indexOf(':');
     return i < 0 ? name : name.substring(i + 1);
   }
 
-  /// Valor do atributo, ou `null`.
+  /// The value of the attribute, or `null`.
   String? getAttr(String qname) {
     for (var i = 0; i < attrNames.length; i++) {
       if (attrNames[i] == qname) return attrValues[i];
@@ -79,8 +79,8 @@ final class XmlElement extends XmlNode {
     return null;
   }
 
-  /// Define o atributo (mantém a posição se já existir; senão, vai no fim).
-  /// `null` remove.
+  /// Sets the attribute (keeping its position if it already exists; otherwise
+  /// it is appended at the end). `null` removes it.
   void setAttr(String qname, String? value) {
     for (var i = 0; i < attrNames.length; i++) {
       if (attrNames[i] == qname) {
@@ -99,26 +99,26 @@ final class XmlElement extends XmlNode {
     }
   }
 
-  /// Remove o atributo.
+  /// Removes the attribute.
   void removeAttr(String qname) => setAttr(qname, null);
 
-  /// Atributos como mapa (cópia).
+  /// Attributes as a map (a copy).
   Map<String, String> get attributes =>
       {for (var i = 0; i < attrNames.length; i++) attrNames[i]: attrValues[i]};
 
-  /// Acrescenta um filho no fim.
+  /// Appends a child at the end.
   void append(XmlNode node) {
     node.parent = this;
     children.add(node);
   }
 
-  /// Insere um filho em [index].
+  /// Inserts a child at [index].
   void insert(int index, XmlNode node) {
     node.parent = this;
     children.insert(index, node);
   }
 
-  /// Insere [nodes] em [index].
+  /// Inserts [nodes] at [index].
   void insertAll(int index, Iterable<XmlNode> nodes) {
     final list = nodes.toList();
     for (final n in list) {
@@ -127,7 +127,7 @@ final class XmlElement extends XmlNode {
     children.insertAll(index, list);
   }
 
-  /// Remove todos os filhos.
+  /// Removes all children.
   void clear() {
     for (final c in children) {
       c.parent = null;
@@ -135,17 +135,17 @@ final class XmlElement extends XmlNode {
     children.clear();
   }
 
-  /// Filhos que são elementos.
+  /// Children that are elements.
   Iterable<XmlElement> get elements => children.whereType<XmlElement>();
 
-  /// Filhos elementos com nome qualificado [qname].
+  /// Element children with qualified name [qname].
   Iterable<XmlElement> elementsNamed(String qname) sync* {
     for (final c in children) {
       if (c is XmlElement && c.name == qname) yield c;
     }
   }
 
-  /// Primeiro filho elemento com nome [qname].
+  /// First element child named [qname].
   XmlElement? firstNamed(String qname) {
     for (final c in children) {
       if (c is XmlElement && c.name == qname) return c;
@@ -153,7 +153,7 @@ final class XmlElement extends XmlNode {
     return null;
   }
 
-  /// Descendentes (em profundidade) com nome [qname].
+  /// Descendants (depth-first) named [qname].
   Iterable<XmlElement> descendantsNamed(String qname) sync* {
     for (final c in children) {
       if (c is XmlElement) {
@@ -163,7 +163,7 @@ final class XmlElement extends XmlNode {
     }
   }
 
-  /// Texto de todos os descendentes concatenado.
+  /// Concatenated text of all descendants.
   String get innerText {
     final b = StringBuffer();
     void walk(XmlElement e) {
@@ -180,7 +180,7 @@ final class XmlElement extends XmlNode {
     return b.toString();
   }
 
-  /// Cópia profunda.
+  /// Deep copy.
   XmlElement deepCopy() {
     final e = XmlElement._raw(name, List.of(attrNames), List.of(attrValues));
     for (final c in children) {
@@ -218,22 +218,22 @@ final class XmlElement extends XmlNode {
   }
 }
 
-/// Documento: prólogo (declaração, comentários) e o elemento raiz.
+/// Document: prologue (declaration, comments) and the root element.
 class XmlDocument {
-  /// Nós antes da raiz (declaração XML, comentários, DOCTYPE).
+  /// Nodes before the root (XML declaration, comments, DOCTYPE).
   final List<XmlNode> prolog;
 
-  /// Elemento raiz.
+  /// Root element.
   XmlElement root;
 
-  /// Nós depois da raiz.
+  /// Nodes after the root.
   final List<XmlNode> epilog;
 
   XmlDocument(this.root, {List<XmlNode>? prolog, List<XmlNode>? epilog})
       : prolog = prolog ?? [],
         epilog = epilog ?? [];
 
-  /// Monta a árvore de [xml]. Espaços entre tags são mantidos como texto.
+  /// Builds the tree from [xml]. Whitespace between tags is kept as text.
   static XmlDocument parse(String xml) {
     final sc = XmlScanner(xml, reportSpecial: true);
     final prolog = <XmlNode>[];
@@ -282,7 +282,7 @@ class XmlDocument {
     return XmlDocument(root, prolog: prolog, epilog: epilog);
   }
 
-  /// Serializa o documento.
+  /// Serializes the document.
   String toXmlString() {
     final b = StringBuffer();
     for (final n in prolog) {

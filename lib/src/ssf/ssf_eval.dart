@@ -42,8 +42,8 @@ const int _evAbs = 3; // [h] [m] [s]: dt nulo → ""
 const int _evAmPm = 4; // AM/PM etc.: dt nulo → ""
 const int _evALit = 5; // 'A'/'a' literal: calcula dt mas não retorna
 
-/// Código de data (equivalente ao objeto de SSF_parse_date_code), mutável e
-/// com H/M/S/T/u em double para reproduzir o JS inclusive com NaN.
+/// Date code (equivalent to the object from SSF_parse_date_code), mutable and
+/// with H/M/S/T/u as doubles to reproduce the JS even with NaN.
 class _DC {
   int D;
   double T;
@@ -54,8 +54,8 @@ class _DC {
   _DC(this.D, this.T, this.u);
 }
 
-/// Preenche y/m/d de [out] a partir de dias desde 01/01/1970, no calendário
-/// gregoriano proléptico (algoritmo "civil_from_days" de H. Hinnant).
+/// Fills y/m/d of [out] from days since 1970-01-01, in the proleptic
+/// Gregorian calendar (H. Hinnant's "civil_from_days" algorithm).
 void _civil(int z, _DC out) {
   z += 719468;
   final era = (z >= 0 ? z : z - 146096) ~/ 146097;
@@ -72,9 +72,9 @@ void _civil(int z, _DC out) {
 
 /// `SSF_parse_date_code(v, opts, b2)`.
 ///
-/// O JS usa `new Date(1900, 0, 1)` em hora local; o cálculo de calendário é o
-/// mesmo em qualquer fuso, exceto `SSF_fix_hijri`, que compara o `Date` com 60
-/// (ms): aqui assumimos o comportamento com `TZ=UTC`.
+/// The JS uses `new Date(1900, 0, 1)` in local time; the calendar computation
+/// is the same in any time zone, except for `SSF_fix_hijri`, which compares
+/// the `Date` with 60 (ms): here we assume the behavior under `TZ=UTC`.
 _DC? _parseDateCode(double v, bool date1904, bool b2) {
   if (v > 2958465 || v < 0) return null;
   v = jsNormalizeXl(v);
@@ -134,13 +134,14 @@ _DC? _parseDateCode(double v, bool date1904, bool b2) {
   return out;
 }
 
-/// Strings "0".."99" (sem e com zero à esquerda) e anos "0000".."9999"
-/// (preenchidos sob demanda): evitam `int.toString` no caminho quente.
+/// Strings "0".."99" (without and with a leading zero) and years
+/// "0000".."9999" (filled on demand): they avoid `int.toString` on the hot
+/// path.
 final List<String> _num2 = List<String>.generate(100, (i) => '$i');
 final List<String> _pad2 = List<String>.generate(100, (i) => i < 10 ? '0$i' : '$i');
 final List<String?> _pad4 = List<String?>.filled(10000, null);
 
-/// `pad0(v, d)` com atalho para inteiros pequenos.
+/// `pad0(v, d)` with a shortcut for small integers.
 String _pad0d(double v, int d) {
   if (v >= 0 && v < 100 && d <= 2 && v == v.truncateToDouble()) {
     final i = v.toInt();
@@ -241,7 +242,7 @@ String _writeDate(int type, String fmt, _DC val, int ss0) {
   return outl > 0 ? _pad0d(out, outl) : '';
 }
 
-/// `SSF_isgeneral(s, i)`: "General" (sem diferenciar maiúsculas) em s[i..].
+/// `SSF_isgeneral(s, i)`: "General" (case-insensitive) at s[i..].
 bool _isGeneral(String s, int i) {
   return s.length >= 7 + i &&
       (s.codeUnitAt(i) | 32) == 103 &&
@@ -257,10 +258,10 @@ final RegExp _abstime = RegExp('\\[[HhMmSs\u0E0A\u0E19\u0E17]*\\]');
 final RegExp _dollarBlock = RegExp(r'\$([^-\[\]]*)');
 final RegExp _ssDot = RegExp(r'\.0+$');
 
-/// Minúscula ASCII de um code unit.
+/// ASCII lowercase of a code unit.
 int _lc(int c) => (c >= 65 && c <= 90) ? c | 32 : c;
 
-/// Maiúsculas ASCII de `fmt.substr(i, n)` comparadas a [target].
+/// ASCII uppercase of `fmt.substr(i, n)` compared with [target].
 bool _substrUpperEq(String fmt, int i, int n, String target) {
   final s = jsSubstr(fmt, i, n);
   if (s.length != target.length) return false;
@@ -272,7 +273,7 @@ bool _substrUpperEq(String fmt, int i, int n, String target) {
   return true;
 }
 
-/// Lê um bloco `[...]` como no JS; devolve (texto, novo índice).
+/// Reads a `[...]` block as in the JS; returns (text, new index).
 (String, int) _readBracket(String fmt, int i) {
   final sb = StringBuffer('[');
   final len = fmt.length;
@@ -384,42 +385,42 @@ bool _fmtIsDate(String fmt) {
   return false;
 }
 
-/// Resultado da compilação de uma seção (para uma hipótese sobre `dt`).
+/// Result of compiling a section (under one assumption about `dt`).
 class _Tok {
-  /// Tipos finais (após a fase 3).
+  /// Final types (after phase 3).
   late final List<int> types;
 
-  /// Valores estáticos (os dinâmicos ficam vazios).
+  /// Static values (dynamic ones are left empty).
   late final List<String> vals;
 
-  /// Tipo de valor dinâmico por token (_dyn*).
+  /// Dynamic value type per token (_dyn*).
   late final List<int> dyn;
 
-  /// Para _dynDate: código do campo; para _dynAmPm: não usado.
+  /// For _dynDate: the field code; for _dynAmPm: unused.
   late final List<int> dcode;
 
-  /// Para _dynAmPm: texto de AM e de PM.
+  /// For _dynAmPm: the AM and PM texts.
   late final List<String> am, pm;
 
-  /// Para _dynDate: o texto do campo (o `fmt` de SSF_write_date).
+  /// For _dynDate: the field text (the `fmt` of SSF_write_date).
   late final List<String> dfmt;
 
-  /// Índices dos tokens dinâmicos, em ordem.
+  /// Indices of the dynamic tokens, in order.
   late final List<int> dynIdx;
 
-  /// Eventos que calculam dt (só o primeiro importa em dtOk).
+  /// Events that compute dt (only the first one matters for dtOk).
   final List<int> events = [];
 
-  /// Variante "dt nulo": algum evento que devolve "".
+  /// "Null dt" variant: some event that returns "".
   bool strict = false;
 
-  /// Erro de tokenização (lançado depois dos retornos antecipados).
+  /// Tokenization error (thrown after the early returns).
   Object? err;
 
   int bt = 0, ss0 = 0;
   String nstr = '';
   _NumFmt? nfmt;
-  /// Se a seção é um único token numérico (n ou ?), o texto dele.
+  /// If the section is a single numeric token (n or ?), its text.
   String? single;
 }
 
@@ -431,8 +432,8 @@ class _TB {
   _TB(this.t, this.v);
 }
 
-/// Tokeniza [fmt] (fases 1–3 estáticas). [dtOk]: supõe que o primeiro
-/// evento de data produz `dt` válido; caso contrário supõe `dt` nulo.
+/// Tokenizes [fmt] (static phases 1–3). [dtOk]: assumes the first date
+/// event produces a valid `dt`; otherwise assumes a null `dt`.
 _Tok _tokenize(String fmt, bool flen1, bool dtOk) {
   final res = _Tok();
   final out = <_TB>[];
@@ -444,8 +445,8 @@ _Tok _tokenize(String fmt, bool flen1, bool dtOk) {
   var dtSet = false;
   bool? isDateFmt;
 
-  /// Registra um evento que calcula dt. Devolve false se a tokenização deve
-  /// parar (variante dt nulo com evento que retorna "").
+  /// Records an event that computes dt. Returns false if tokenization should
+  /// stop (null-dt variant with an event that returns "").
   bool event(int k) {
     if (dtSet) return true;
     res.events.add(k);

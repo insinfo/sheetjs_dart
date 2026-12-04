@@ -1,10 +1,10 @@
-/// Escrita de ODS e FODS, portada de `bits/81_writeods.js` do SheetJS.
+/// Writing of ODS and FODS, ported from SheetJS `bits/81_writeods.js`.
 ///
-/// Diferenças em relação ao SheetJS:
-/// - sequências de células e linhas vazias saem com `number-columns-repeated`
-///   e `number-rows-repeated` (o SheetJS escreve uma célula vazia por vez);
-/// - células de erro são gravadas (no SheetJS é um TODO);
-/// - colunas e linhas com largura/altura viram estilos `co*`/`ro*`.
+/// Deviations from SheetJS:
+/// - runs of empty cells and rows are written with `number-columns-repeated`
+///   and `number-rows-repeated` (SheetJS writes one empty cell at a time);
+/// - error cells are written (a TODO in SheetJS);
+/// - columns and rows with width/height become `co*`/`ro*` styles.
 library;
 
 import 'dart:typed_data';
@@ -78,7 +78,7 @@ const String _stylesXml = '$_xmlHeader<office:document-styles'
     '<style:footer/><style:footer-left style:display="false"/>'
     '</style:master-page></office:master-styles></office:document-styles>';
 
-/// Texto de célula em `<text:p>` (`write_text_p`).
+/// Cell text in `<text:p>` (`write_text_p`).
 String writeTextP(String text, {bool span = false}) {
   final esc = escapeXmlText(text);
   final b = StringBuffer();
@@ -114,8 +114,8 @@ String writeTextP(String text, {bool span = false}) {
   return b.toString();
 }
 
-/// Formato do Excel → `<number:*-style>` (`write_number_format_ods`).
-/// Devolve `''` quando não há equivalente.
+/// Excel format → `<number:*-style>` (`write_number_format_ods`).
+/// Returns `''` when there is no equivalent.
 String writeNumberFormatOds(String nf, String name) {
   var type = 'number';
   final payload = StringBuffer();
@@ -760,7 +760,7 @@ class _OdsWriter {
   }
 }
 
-/// `content.xml` (ou o FODS inteiro com [fods]).
+/// `content.xml` (or the whole FODS with [fods]).
 String writeOdsContent(WorkBook wb, {bool fods = false}) => _OdsWriter(wb, fods).write();
 
 const String _manifestXml = '$_xmlHeader<manifest:manifest'
@@ -783,7 +783,7 @@ const String _manifestRdf = '$_xmlHeader<rdf:RDF xmlns:rdf="http://www.w3.org/19
     '<rdf:Description rdf:about=""><rdf:type rdf:resource="http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"/></rdf:Description>'
     '</rdf:RDF>';
 
-/// ODS zipado.
+/// Zipped ODS.
 Uint8List writeOds(WorkBook wb, WriteOptions opts) {
   final z = ZipWriter();
   z.addString('mimetype', 'application/vnd.oasis.opendocument.spreadsheet', compress: false);

@@ -1,8 +1,9 @@
-/// Escape e unescape de XML, sem RegExp nos caminhos quentes.
+/// XML escaping and unescaping, without RegExp on the hot paths.
 library;
 
-/// Decodifica entidades XML (`&lt;`, `&amp;`, `&#10;`, `&#x41;`...) do trecho
-/// [start, end) de [s]. Sem `&`, devolve o próprio trecho sem copiar mais nada.
+/// Decodes XML entities (`&lt;`, `&amp;`, `&#10;`, `&#x41;`...) in the range
+/// [start, end) of [s]. Without `&`, returns the range itself without any
+/// further copying.
 String unescapeXml(String s, [int start = 0, int? end]) {
   final e = end ?? s.length;
   var amp = start;
@@ -77,8 +78,8 @@ bool _needsTextEscape(String s) {
   return false;
 }
 
-/// Escapa texto de elemento: `&`, `<`, `>`; remove caracteres de controle
-/// inválidos em XML 1.0.
+/// Escapes element text: `&`, `<`, `>`; removes control characters that are
+/// invalid in XML 1.0.
 String escapeXmlText(String s) {
   if (!_needsTextEscape(s)) return s;
   final b = StringBuffer();
@@ -99,8 +100,8 @@ String escapeXmlText(String s) {
   return b.toString();
 }
 
-/// Escapa valor de atributo entre aspas duplas. Quebras de linha e tabs viram
-/// referências numéricas, para não serem normalizadas na releitura.
+/// Escapes an attribute value enclosed in double quotes. Line breaks and tabs
+/// become numeric references, so they are not normalized when read back.
 String escapeXmlAttr(String s) {
   var needs = false;
   for (var i = 0; i < s.length; i++) {
@@ -137,7 +138,7 @@ String escapeXmlAttr(String s) {
   return b.toString();
 }
 
-/// `true`, `1`, `on` → verdadeiro (`parsexmlbool` do SheetJS).
+/// `true`, `1`, `on` → true (SheetJS's `parsexmlbool`).
 bool parseXmlBool(String? value) {
   switch (value) {
     case '1':

@@ -1,20 +1,20 @@
-/// Descompressão DEFLATE raw (RFC 1951), sem cabeçalho zlib/gzip.
+/// Raw DEFLATE decompression (RFC 1951), without a zlib/gzip header.
 ///
-/// Decodificação por tabela no estilo do zlib (`inflate_fast`): uma tabela
-/// raiz de 10 bits (literais/comprimentos) ou 8 bits (distâncias), com
-/// subtabelas para os códigos mais longos. Cada entrada já traz o símbolo
-/// decodificado, a base do comprimento/distância e a quantidade de bits extras,
-/// evitando consultas adicionais no laço quente.
+/// Table-driven decoding in the style of zlib (`inflate_fast`): a root table
+/// of 10 bits (literals/lengths) or 8 bits (distances), with subtables for
+/// the longer codes. Each entry already carries the decoded symbol, the
+/// length/distance base and the number of extra bits, avoiding additional
+/// lookups in the hot loop.
 library;
 
 import 'dart:typed_data';
 
-/// `true` quando compilado para JavaScript: lá as operações de bits são de 32
-/// bits, então o buffer de bits não pode passar de 32 bits.
+/// `true` when compiled to JavaScript: there, bitwise operations are 32-bit,
+/// so the bit buffer cannot exceed 32 bits.
 const bool _web = identical(0, 0.0);
 
-/// O buffer é recarregado byte a byte enquanto tiver no máximo esta quantidade
-/// de bits. Na VM (inteiros de 64 bits) cabem até 56 bits; na web, 32.
+/// The buffer is refilled byte by byte while it holds at most this many
+/// bits. On the VM (64-bit integers) it can hold up to 56 bits; on the web, 32.
 const int _fillLimit = _web ? 24 : 48;
 
 // Layout de uma entrada de tabela (inteiro não negativo de 31 bits):
@@ -50,7 +50,7 @@ const List<int> _distExtra = [
   7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13,
 ];
 
-/// Ordem dos comprimentos do alfabeto de code lengths no cabeçalho dinâmico.
+/// Order of the code length alphabet's lengths in the dynamic header.
 const List<int> _clOrder = [
   16,
   17,
@@ -77,7 +77,7 @@ const int _tabLit = 0;
 const int _tabDist = 1;
 const int _tabCode = 2;
 
-/// Inversão de bits de um byte.
+/// Bit reversal of a byte.
 final Uint8List _rev8 = () {
   final t = Uint8List(256);
   for (var i = 0; i < 256; i++) {
@@ -90,7 +90,7 @@ final Uint8List _rev8 = () {
   return t;
 }();
 
-/// Entrada (sem a quantidade de bits) correspondente ao símbolo [sym].
+/// Entry (without the bit count) corresponding to symbol [sym].
 int _symEntry(int kind, int sym) {
   if (kind == _tabLit) {
     if (sym < 256) return (sym << 16) | _kLit;
@@ -105,10 +105,10 @@ int _symEntry(int kind, int sym) {
   return (sym << 16) | _kLit;
 }
 
-/// Monta a tabela de decodificação dos comprimentos `lens[off:off+n]`.
+/// Builds the decoding table for the lengths `lens[off:off+n]`.
 ///
-/// Códigos incompletos são aceitos (as posições livres ficam com 0 e geram
-/// erro se forem usadas); códigos sobre-inscritos geram [FormatException].
+/// Incomplete codes are accepted (unused slots are left as 0 and raise an
+/// error if used); over-subscribed codes throw a [FormatException].
 Int32List _buildTable(Uint8List lens, int off, int n, int rootBits, int kind) {
   final count = Int32List(16);
   var maxLen = 0;
@@ -235,12 +235,12 @@ Uint8List _grow(Uint8List out, int used, int need) {
   return n;
 }
 
-/// Descomprime um fluxo DEFLATE raw contido em `data[start:end]`.
+/// Decompresses a raw DEFLATE stream contained in `data[start:end]`.
 ///
-/// Se [expectedSize] for informado (por exemplo, o tamanho descomprimido de
-/// uma entrada ZIP), a saída é alocada de uma vez com esse tamanho; caso
-/// contrário cresce geometricamente. Lança [FormatException] se os dados
-/// estiverem corrompidos ou truncados.
+/// If [expectedSize] is given (for example, the uncompressed size of a ZIP
+/// entry), the output is allocated at once with that size; otherwise it
+/// grows geometrically. Throws [FormatException] if the data is corrupt or
+/// truncated.
 Uint8List inflateRaw(Uint8List data,
     {int start = 0, int? end, int? expectedSize}) {
   final inEnd = RangeError.checkValidRange(start, end, data.length);

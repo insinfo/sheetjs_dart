@@ -1,20 +1,20 @@
-/// Endereços e intervalos no estilo A1, como `encode_cell`, `decode_range` etc.
-/// do SheetJS (`bits/25_cellutils.js` e `bits/27_csfutils.js`).
+/// A1-style addresses and ranges, like SheetJS's `encode_cell`,
+/// `decode_range`, etc. (`bits/25_cellutils.js` and `bits/27_csfutils.js`).
 ///
-/// Linhas e colunas são base zero: `A1` é `r: 0, c: 0`.
+/// Rows and columns are zero-based: `A1` is `r: 0, c: 0`.
 library;
 
-/// Endereço de uma célula (`{r, c}` do SheetJS).
+/// Cell address (SheetJS's `{r, c}`).
 class CellAddress {
-  /// Linha, base zero.
+  /// Row, zero-based.
   int r;
 
-  /// Coluna, base zero.
+  /// Column, zero-based.
   int c;
 
   CellAddress(this.r, this.c);
 
-  /// Decodifica `"B3"` (ou `"$B$3"`).
+  /// Decodes `"B3"` (or `"$B$3"`).
   factory CellAddress.parse(String a1) => decodeCell(a1);
 
   CellAddress copy() => CellAddress(r, c);
@@ -30,30 +30,30 @@ class CellAddress {
   String toString() => encodeCell(this);
 }
 
-/// Intervalo retangular (`{s, e}` do SheetJS), com início e fim inclusivos.
+/// Rectangular range (SheetJS's `{s, e}`), with inclusive start and end.
 class CellRange {
-  /// Canto superior esquerdo.
+  /// Top-left corner.
   CellAddress s;
 
-  /// Canto inferior direito.
+  /// Bottom-right corner.
   CellAddress e;
 
   CellRange(this.s, this.e);
 
-  /// Intervalo a partir das coordenadas base zero.
+  /// Range from zero-based coordinates.
   CellRange.fromBounds(int sr, int sc, int er, int ec)
       : s = CellAddress(sr, sc),
         e = CellAddress(er, ec);
 
-  /// Decodifica `"A1:C10"` (uma célula só também vale: `"B2"`).
+  /// Decodes `"A1:C10"` (a single cell also works: `"B2"`).
   factory CellRange.parse(String ref) => decodeRange(ref);
 
   CellRange copy() => CellRange(s.copy(), e.copy());
 
-  /// Número de linhas.
+  /// Number of rows.
   int get rowCount => e.r - s.r + 1;
 
-  /// Número de colunas.
+  /// Number of columns.
   int get colCount => e.c - s.c + 1;
 
   bool contains(int r, int c) => r >= s.r && r <= e.r && c >= s.c && c <= e.c;
@@ -84,7 +84,7 @@ String _encodeColSlow(int col) {
 String encodeCol(int col) =>
     col >= 0 && col < 1024 ? _colCache[col] : _encodeColSlow(col);
 
-/// `"AB" → 27`; ignora `$`.
+/// `"AB" → 27`; ignores `$`.
 int decodeCol(String col) {
   var d = 0;
   for (var i = 0; i < col.length; i++) {
@@ -100,7 +100,7 @@ int decodeCol(String col) {
 /// `0 → "1"`.
 String encodeRow(int row) => '${row + 1}';
 
-/// `"1" → 0`; ignora `$`.
+/// `"1" → 0`; ignores `$`.
 int decodeRow(String row) {
   final s = row.startsWith(r'$') ? row.substring(1) : row;
   return int.parse(s) - 1;
@@ -109,11 +109,11 @@ int decodeRow(String row) {
 /// `CellAddress(2, 1) → "B3"`.
 String encodeCell(CellAddress a) => encodeCol(a.c) + encodeRow(a.r);
 
-/// Igual a [encodeCell], sem alocar o endereço.
+/// Same as [encodeCell], without allocating the address.
 String encodeCellRC(int r, int c) => encodeCol(c) + (r + 1).toString();
 
-/// `"B3"` → `CellAddress(2, 1)`. Aceita `$` e minúsculas. Como no SheetJS, a
-/// parte ausente (`"B"` sem linha, `"3"` sem coluna) vira -1.
+/// `"B3"` → `CellAddress(2, 1)`. Accepts `$` and lowercase. As in SheetJS,
+/// the missing part (`"B"` without a row, `"3"` without a column) becomes -1.
 CellAddress decodeCell(String a1) {
   var c = 0, r = 0, i = 0;
   final n = a1.length;
@@ -142,7 +142,7 @@ CellAddress decodeCell(String a1) {
   return CellAddress(hasRow ? r - 1 : -1, hasCol ? c - 1 : -1);
 }
 
-/// `"A1:C3"` → intervalo. `"A1"` vira `A1:A1`.
+/// `"A1:C3"` → range. `"A1"` becomes `A1:A1`.
 CellRange decodeRange(String ref) {
   final idx = ref.indexOf(':');
   if (idx == -1) {
@@ -153,16 +153,16 @@ CellRange decodeRange(String ref) {
       decodeCell(ref.substring(idx + 1)));
 }
 
-/// Intervalo → `"A1:C3"`; uma célula só vira `"A1"`.
+/// Range → `"A1:C3"`; a single cell becomes `"A1"`.
 String encodeRange(CellRange range) {
   final s = encodeCell(range.s);
   if (range.s.r == range.e.r && range.s.c == range.e.c) return s;
   return '$s:${encodeCell(range.e)}';
 }
 
-/// Como `safe_decode_range` do SheetJS: nunca lança, limita aos máximos do
-/// Excel (1.048.576 linhas × 16.384 colunas) e devolve `A1:A1` em entrada
-/// inválida.
+/// Like SheetJS's `safe_decode_range`: never throws, clamps to Excel's
+/// limits (1,048,576 rows × 16,384 columns) and returns `A1:A1` on invalid
+/// input.
 CellRange safeDecodeRange(String range) {
   final o = CellRange.fromBounds(0, 0, 0, 0);
   var idx = 0, i = 0, cc = 0;
@@ -200,7 +200,7 @@ CellRange safeDecodeRange(String range) {
   return o;
 }
 
-/// Aceita `String`, [CellRange] ou [CellAddress] e devolve um intervalo.
+/// Accepts a `String`, [CellRange] or [CellAddress] and returns a range.
 CellRange toRange(Object ref) {
   if (ref is CellRange) return ref;
   if (ref is CellAddress) return CellRange(ref.copy(), ref.copy());
@@ -208,7 +208,7 @@ CellRange toRange(Object ref) {
   throw ArgumentError('intervalo inválido: $ref');
 }
 
-/// Aceita `String` (`"B3"`) ou [CellAddress].
+/// Accepts a `String` (`"B3"`) or a [CellAddress].
 CellAddress toAddress(Object ref) {
   if (ref is CellAddress) return ref;
   if (ref is String) return decodeCell(ref);

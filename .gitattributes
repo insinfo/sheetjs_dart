@@ -2,5 +2,5 @@
 *.ods binary
 *.xlsx binary
 *.png binary
-# fixtures: bytes exatos (o CI confere que o gerador as reproduz)
+# fixtures: exact bytes (CI checks that the generator reproduces them)
 test/fixtures/** -text

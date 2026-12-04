@@ -1,9 +1,9 @@
-/// Leitura de OpenDocument Spreadsheet (ODS zipado e FODS em XML plano),
-/// portada de `bits/80_parseods.js` do SheetJS.
+/// Reading of OpenDocument Spreadsheet (zipped ODS and flat XML FODS),
+/// ported from SheetJS `bits/80_parseods.js`.
 ///
-/// O conteúdo é lido em um único laço sobre as tags ([XmlScanner]), sem
-/// montar árvore. Linhas e colunas repetidas vazias (`number-rows-repeated`,
-/// comuns com 1.048.576 linhas) não são expandidas.
+/// The content is read in a single loop over the tags ([XmlScanner]), without
+/// building a tree. Empty repeated rows and columns (`number-rows-repeated`,
+/// common with 1,048,576 rows) are not expanded.
 library;
 
 import 'dart:typed_data';
@@ -21,7 +21,7 @@ import '../zip/zip.dart';
 import 'ods_formula.dart';
 import 'props.dart';
 
-/// Lê um ODS a partir do ZIP já aberto.
+/// Reads an ODS file from an already opened ZIP.
 WorkBook parseOds(ZipArchive zip, ReadOptions opts) {
   final stylesEntry = zip.find('styles.xml');
   final nfm = <String, String>{};
@@ -40,7 +40,7 @@ WorkBook parseOds(ZipArchive zip, ReadOptions opts) {
   return wb;
 }
 
-/// Lê um FODS (ODS em um único XML).
+/// Reads a FODS file (ODS in a single XML).
 WorkBook parseFods(String xml, ReadOptions opts) {
   final wb = parseOdsContent(xml, opts, <String, String>{});
   final i = xml.indexOf('<office:meta');
@@ -52,8 +52,8 @@ WorkBook parseFods(String xml, ReadOptions opts) {
   return wb;
 }
 
-/// Lê os formatos numéricos (`number:*-style`) de [xml] para [map], como
-/// `parse_ods_styles`: nome do estilo → formato no padrão do Excel.
+/// Reads the number formats (`number:*-style`) from [xml] into [map], like
+/// `parse_ods_styles`: style name → format in Excel notation.
 Map<String, String> parseOdsNumberStyles(String xml, Map<String, String> map) {
   final sc = XmlScanner(xml);
   var nf = StringBuffer();
@@ -235,7 +235,7 @@ String _commaify(String s) {
   return o.toString();
 }
 
-/// Espaço em branco para o `String.prototype.trim` do JS (inclui NBSP e BOM).
+/// Whitespace as defined by JS `String.prototype.trim` (includes NBSP and BOM).
 bool _isJsSpace(int c) =>
     c == 32 ||
     (c >= 9 && c <= 13) ||
@@ -249,8 +249,8 @@ bool _isJsSpace(int c) =>
     c == 0x3000 ||
     c == 0xFEFF;
 
-/// Texto de um `<text:p>` (`parse_text_p`): normaliza espaços e converte
-/// `<text:s/>`, `<text:tab/>` e `<text:line-break/>`.
+/// Text of a `<text:p>` (`parse_text_p`): normalizes spaces and converts
+/// `<text:s/>`, `<text:tab/>` and `<text:line-break/>`.
 String parseTextP(String src, int start, int end) {
   // 1) \t\r\n → espaço, trim, colapsa espaços (como o SheetJS, antes de
   //    expandir <text:s/>).
@@ -857,16 +857,16 @@ num _parseNum(String? s) {
   return double.tryParse(s) ?? double.nan;
 }
 
-/// Inteiros representados como double viram `int` (como no JS, onde não há
-/// diferença).
+/// Integers represented as double become `int` (as in JS, where there is no
+/// difference).
 num _clean(num v) {
   if (v is double && v == v.truncateToDouble() && v.abs() < 9007199254740992) return v.toInt();
   return v;
 }
 
-/// Lê o `content.xml` (ou um FODS) e devolve a pasta.
+/// Reads `content.xml` (or a FODS file) and returns the workbook.
 WorkBook parseOdsContent(String xml, ReadOptions opts, Map<String, String> nfm) =>
     _OdsParser(xml, opts, nfm).parse();
 
-/// Decodifica bytes UTF-8 de um FODS.
+/// Decodes the UTF-8 bytes of a FODS file.
 String decodeFods(Uint8List bytes) => utf8DecodeBom(bytes);

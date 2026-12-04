@@ -1,24 +1,24 @@
-/// Compressão DEFLATE raw (RFC 1951), sem cabeçalho zlib/gzip.
+/// Raw DEFLATE compression (RFC 1951), without a zlib/gzip header.
 ///
-/// Segue a estrutura do zlib: LZ77 com cadeias de hash (janela de 32 KiB),
-/// parâmetros `good`/`lazy`/`nice`/`chain` por nível idênticos aos do zlib,
-/// avaliação preguiçosa (lazy matching) nos níveis 4..9 e busca gulosa nos
-/// níveis 1..3. Cada bloco (até 16 Ki símbolos) é emitido como stored, Huffman
-/// fixo ou Huffman dinâmico, o que for menor. Os códigos Huffman são ótimos
-/// (algoritmo de Moffat, in-place) e limitados a 15 bits (7 bits para o
-/// alfabeto de code lengths) pelo mesmo ajuste de Kraft usado no miniz.
+/// Follows the structure of zlib: LZ77 with hash chains (32 KiB window),
+/// per-level `good`/`lazy`/`nice`/`chain` parameters identical to zlib's,
+/// lazy matching at levels 4..9 and greedy search at levels 1..3. Each block
+/// (up to 16 Ki symbols) is emitted as stored, fixed Huffman or dynamic
+/// Huffman, whichever is smallest. The Huffman codes are optimal (Moffat's
+/// algorithm, in-place) and limited to 15 bits (7 bits for the code lengths
+/// alphabet) by the same Kraft adjustment used in miniz.
 ///
-/// Como a entrada inteira está em memória, a "janela" é a própria entrada: as
-/// tabelas de hash guardam posições absolutas e não há cópia de dados.
+/// Since the whole input is in memory, the "window" is the input itself: the
+/// hash tables store absolute positions and no data is copied.
 library;
 
 import 'dart:typed_data';
 
-/// `true` quando compilado para JavaScript (operações de bits de 32 bits).
+/// `true` when compiled to JavaScript (32-bit bitwise operations).
 const bool _web = identical(0, 0.0);
 
-/// No laço de emissão, o buffer de bits é descarregado a cada 32 bits na VM
-/// (inteiros de 64 bits) e a cada 16 bits na web.
+/// In the emit loop, the bit buffer is flushed every 32 bits on the VM
+/// (64-bit integers) and every 16 bits on the web.
 const int _flushBits = _web ? 16 : 32;
 
 const int _wSize = 1 << 15;
@@ -32,8 +32,8 @@ const int _minLookahead = _maxMatch + _minMatch + 1;
 const int _maxDist = _wSize - _minLookahead;
 const int _tooFar = 4096;
 
-/// Símbolos (literais ou pares comprimento/distância) por bloco, como o
-/// `lit_bufsize` do zlib com memLevel 8.
+/// Symbols (literals or length/distance pairs) per block, like zlib's
+/// `lit_bufsize` with memLevel 8.
 const int _symBufSize = 1 << 14;
 
 const int _lCodes = 286;
@@ -79,8 +79,8 @@ const List<int> _clOrder = [
   15,
 ];
 
-/// Parâmetros por nível: good, lazy (ou max_insert nos níveis rápidos), nice,
-/// chain — os mesmos de `configuration_table` do zlib.
+/// Per-level parameters: good, lazy (or max_insert at the fast levels), nice,
+/// chain — the same as zlib's `configuration_table`.
 const List<List<int>> _config = [
   [0, 0, 0, 0],
   [4, 4, 8, 4],
@@ -94,16 +94,16 @@ const List<List<int>> _config = [
   [32, 258, 258, 4096],
 ];
 
-/// Tabelas estáticas pré-calculadas.
+/// Precomputed static tables.
 class _Tables {
-  /// Código de comprimento (0..28) para `len - 3`.
+  /// Length code (0..28) for `len - 3`.
   final Uint8List lenCode = Uint8List(256);
 
-  /// Código de distância: índice `dist - 1` se < 256, senão
+  /// Distance code: index `dist - 1` if < 256, otherwise
   /// `256 + ((dist - 1) >> 7)`.
   final Uint8List distCode = Uint8List(512);
 
-  /// Comprimento - 3 base de cada código de comprimento (Int32 por velocidade).
+  /// Base length - 3 of each length code (Int32 for speed).
   final Int32List lenBase0 = Int32List(29);
   final Int32List lenExtra = Int32List(29);
   final Int32List distBase0 = Int32List(30);
@@ -150,14 +150,14 @@ class _Tables {
 
 final _Tables _tables = _Tables();
 
-/// Hash dos 4 bytes seguintes (lidos como um inteiro little-endian), como no
-/// zlib do Chromium. Hashear 4 bytes em vez de 3 deixa as cadeias mais
-/// seletivas: comprime mais rápido e, em XML, até um pouco melhor. As contas
-/// ficam abaixo de 2^53, então o resultado é exato também na web.
+/// Hash of the next 4 bytes (read as a little-endian integer), as in
+/// Chromium's zlib. Hashing 4 bytes instead of 3 makes the chains more
+/// selective: it compresses faster and, on XML, even slightly better. The
+/// arithmetic stays below 2^53, so the result is exact on the web too.
 int _hash(int v) => (((v * 66521 + 66521) & 0xFFFFFFFF) >>> 16) & _hashMask;
 
-/// Gera os códigos canônicos (já com os bits invertidos, prontos para a
-/// escrita LSB-first) a partir dos comprimentos.
+/// Generates the canonical codes (already bit-reversed, ready for LSB-first
+/// writing) from the lengths.
 void _genCodes(Uint8List lens, int n, Uint16List codes) {
   final count = Int32List(16);
   for (var i = 0; i < n; i++) {
@@ -186,9 +186,9 @@ void _genCodes(Uint8List lens, int n, Uint16List codes) {
   }
 }
 
-/// Calcula comprimentos de código Huffman ótimos para `freq[0:n]`, limitados
-/// a [maxBits], e grava em `lens[0:n]`. Garante pelo menos dois códigos (como o
-/// zlib), pois alguns decodificadores rejeitam árvores com um código só.
+/// Computes optimal Huffman code lengths for `freq[0:n]`, limited to
+/// [maxBits], and writes them to `lens[0:n]`. Guarantees at least two codes
+/// (as zlib does), since some decoders reject trees with a single code.
 void _huffLengths(Int32List freq, int n, int maxBits, Uint8List lens) {
   lens.fillRange(0, n, 0);
   final keys = Int32List(n);
@@ -250,8 +250,8 @@ void _huffLengths(Int32List freq, int n, int maxBits, Uint8List lens) {
   }
 }
 
-/// Algoritmo in-place de Moffat & Katajainen: recebe as frequências em ordem
-/// crescente e devolve, no mesmo vetor, o comprimento de código de cada uma.
+/// In-place Moffat & Katajainen algorithm: takes the frequencies in ascending
+/// order and returns, in the same array, the code length of each one.
 void _minimumRedundancy(Int32List a, int n) {
   a[0] += a[1];
   var root = 0;
@@ -401,7 +401,7 @@ class _Deflater {
     bc = 0;
   }
 
-  /// Emite `d[start:end]` como um ou mais blocos stored.
+  /// Emits `d[start:end]` as one or more stored blocks.
   void _emitStored(int start, int end, bool last) {
     var p = start;
     do {
@@ -425,8 +425,8 @@ class _Deflater {
     _emitStored(0, n, true);
   }
 
-  /// Finaliza o bloco com os [sn] símbolos acumulados, que cobrem
-  /// `d[blockStart:blockEnd]`, escolhendo a codificação mais compacta.
+  /// Finishes the block with the [sn] accumulated symbols, which cover
+  /// `d[blockStart:blockEnd]`, choosing the most compact encoding.
   void _flushBlock(int sn, int blockStart, int blockEnd, bool last) {
     final t = this.t;
     final lf = lFreq;
@@ -524,9 +524,9 @@ class _Deflater {
     df.fillRange(0, _dCodes, 0);
   }
 
-  /// Codifica os comprimentos com RLE (como `scan_tree` do zlib), gravando em
-  /// [rle] (símbolo nos 5 bits baixos, bits extras acima) e contando as
-  /// frequências em [blFreq]. Retorna a quantidade de itens.
+  /// Encodes the lengths with RLE (like zlib's `scan_tree`), writing to
+  /// [rle] (symbol in the low 5 bits, extra bits above) and counting the
+  /// frequencies in [blFreq]. Returns the number of items.
   int _scanLens(Uint8List lens, int len) {
     final bf = blFreq;
     bf.fillRange(0, _blCodes, 0);
@@ -581,7 +581,7 @@ class _Deflater {
     return k;
   }
 
-  /// Emite os símbolos do bloco com as árvores dadas (laço quente).
+  /// Emits the block's symbols with the given trees (hot loop).
   void _compressBlock(
       int sn, Uint8List ll, Uint16List lc, Uint8List dl, Uint16List dc) {
     final t = this.t;
@@ -697,9 +697,9 @@ class _Deflater {
     this.bc = bc;
   }
 
-  /// Procura a maior ocorrência anterior da string em [s], percorrendo a
-  /// cadeia de hash a partir de [cur]. Retorna o comprimento (> [prevLen] se
-  /// achou algo melhor, com a posição em [matchStart]).
+  /// Searches for the longest previous occurrence of the string at [s],
+  /// walking the hash chain from [cur]. Returns the length (> [prevLen] if
+  /// something better was found, with its position in [matchStart]).
   int _longest(int s, int cur, int prevLen) {
     final d = this.d;
     final bd = this.bd;
@@ -747,7 +747,7 @@ class _Deflater {
     return best;
   }
 
-  /// Níveis 4..9: avaliação preguiçosa (deflate_slow do zlib).
+  /// Levels 4..9: lazy matching (zlib's deflate_slow).
   void _slow() {
     final d = this.d;
     final bd = this.bd;
@@ -840,7 +840,7 @@ class _Deflater {
     _flushBlock(sn, blockStart, n, true);
   }
 
-  /// Níveis 1..3: busca gulosa (deflate_fast do zlib).
+  /// Levels 1..3: greedy search (zlib's deflate_fast).
   void _fast() {
     final d = this.d;
     final bd = this.bd;
@@ -910,10 +910,10 @@ class _Deflater {
   }
 }
 
-/// Comprime [data] em DEFLATE raw.
+/// Compresses [data] as raw DEFLATE.
 ///
-/// [level] segue a escala do zlib: 0 = sem compressão (blocos stored),
-/// 1 = mais rápido, 9 = maior compressão; o padrão 6 equivale ao
+/// [level] follows the zlib scale: 0 = no compression (stored blocks),
+/// 1 = fastest, 9 = best compression; the default 6 is equivalent to
 /// `Z_DEFAULT_COMPRESSION`.
 Uint8List deflateRaw(Uint8List data, {int level = 6}) {
   if (level < 0 || level > 9) {

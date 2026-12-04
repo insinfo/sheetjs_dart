@@ -1,13 +1,13 @@
-/// Port em Dart puro do SheetJS (https://sheetjs.com), sem dependências.
+/// Pure-Dart port of SheetJS (https://sheetjs.com), with no dependencies.
 ///
-/// - [XLSX]: leitura ([XLSX.read]) e escrita ([XLSX.write]) de XLSX, ODS,
-///   FODS, CSV, TXT e HTML.
+/// - [XLSX]: reading ([XLSX.read]) and writing ([XLSX.write]) of XLSX, ODS,
+///   FODS, CSV, TXT and HTML.
 /// - [XLSX.utils] ([SheetUtils]): `sheetToJson`, `jsonToSheet`,
-///   `aoaToSheet`, `sheetToCsv`, `sheetToHtml`, endereços A1...
-/// - [SSF]: formatação de números no padrão do Excel.
-/// - [OdsDocument]: edição de ODS preservando estilos e o que não foi tocado.
+///   `aoaToSheet`, `sheetToCsv`, `sheetToHtml`, A1 addresses...
+/// - [SSF]: number formatting following Excel conventions.
+/// - [OdsDocument]: ODS editing that preserves styles and everything left untouched.
 ///
-/// Leitura e gravação de arquivos em disco: `package:sheetjs_dart/io.dart`.
+/// Reading and writing files on disk: `package:sheetjs_dart/io.dart`.
 library;
 
 export 'src/model/address.dart';

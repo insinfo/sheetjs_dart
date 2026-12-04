@@ -1,5 +1,5 @@
-/// Utilitários de planilha, equivalentes ao `XLSX.utils` do SheetJS
-/// (`bits/90_utils.js` e `bits/27_csfutils.js`).
+/// Spreadsheet utilities, equivalent to SheetJS `XLSX.utils`
+/// (`bits/90_utils.js` and `bits/27_csfutils.js`).
 ///
 /// | SheetJS | Dart |
 /// | --- | --- |
@@ -28,14 +28,14 @@ import '../model/worksheet.dart';
 import '../ssf/dates.dart';
 import '../ssf/ssf.dart';
 
-/// Marca "argumento não informado" (o `undefined` do JS).
+/// Marks an "argument not provided" (the JS `undefined`).
 class _Undefined {
   const _Undefined();
 }
 
 const Object _undefined = _Undefined();
 
-/// Formato de data padrão (`table_fmt[14]`).
+/// Default date format (`table_fmt[14]`).
 const String defaultDateFormat = 'm/d/yy';
 
 class SheetUtils {
@@ -58,16 +58,16 @@ class SheetUtils {
   // Pastas
   // ---------------------------------------------------------------------
 
-  /// Pasta vazia (`book_new`). Com [sheet], já acrescenta a planilha.
+  /// Empty workbook (`book_new`). With [sheet], the sheet is appended right away.
   WorkBook bookNew([WorkSheet? sheet, String? name]) {
     final wb = WorkBook();
     if (sheet != null) bookAppendSheet(wb, sheet, name);
     return wb;
   }
 
-  /// Acrescenta [ws] (`book_append_sheet`). Sem [name], usa `SheetN`. Com
-  /// [roll], um nome repetido ganha sufixo numérico em vez de lançar.
-  /// Devolve o nome usado.
+  /// Appends [ws] (`book_append_sheet`). Without [name], uses `SheetN`. With
+  /// [roll], a duplicate name gets a numeric suffix instead of throwing.
+  /// Returns the name used.
   String bookAppendSheet(WorkBook wb, WorkSheet ws, [String? name, bool roll = false]) {
     var i = 1;
     if (name == null) {
@@ -92,7 +92,7 @@ class SheetUtils {
     return name;
   }
 
-  /// Valida o nome da planilha com as regras do Excel (`check_ws_name`).
+  /// Validates the sheet name against Excel's rules (`check_ws_name`).
   void checkSheetName(String name) {
     if (name.length > 31) throw ArgumentError('Nome de planilha com mais de 31 caracteres: $name');
     for (final ch in const [r'\', '/', '?', '*', '[', ']', ':']) {
@@ -104,8 +104,8 @@ class SheetUtils {
     if (name.toLowerCase() == 'history') throw ArgumentError('Nome de planilha reservado: $name');
   }
 
-  /// Visibilidade da planilha (`book_set_sheet_visibility`):
-  /// 0 visível, 1 oculta, 2 "muito oculta".
+  /// Sheet visibility (`book_set_sheet_visibility`):
+  /// 0 visible, 1 hidden, 2 "very hidden".
   void bookSetSheetVisibility(WorkBook wb, Object sheet, int visibility) {
     final idx = sheet is int ? sheet : wb.sheetNames.indexOf(sheet as String);
     if (idx < 0 || idx >= wb.sheetNames.length) throw ArgumentError('Planilha não encontrada: $sheet');
@@ -117,8 +117,8 @@ class SheetUtils {
   // Células
   // ---------------------------------------------------------------------
 
-  /// Texto formatado da célula (`format_cell`). Usa `w` quando existe; senão
-  /// formata `v` (ou [v]) com `z` e guarda o resultado em `w`.
+  /// Formatted text of the cell (`format_cell`). Uses `w` when present;
+  /// otherwise formats `v` (or [v]) with `z` and stores the result in `w`.
   String formatCell(Cell? cell, [Object? v = _undefined, String? dateNF]) {
     if (cell == null || cell.t == CellType.z) return '';
     if (cell.w != null) return cell.w!;
@@ -144,29 +144,29 @@ class SheetUtils {
     }
   }
 
-  /// Define o formato numérico (`cell_set_number_format`).
+  /// Sets the number format (`cell_set_number_format`).
   Cell cellSetNumberFormat(Cell cell, Object fmt) {
     cell.z = fmt is int ? SSF.getTable()[fmt] : fmt as String;
     cell.w = null;
     return cell;
   }
 
-  /// Define o hiperlink (`cell_set_hyperlink`); `null` remove.
+  /// Sets the hyperlink (`cell_set_hyperlink`); `null` removes it.
   Cell cellSetHyperlink(Cell cell, String? target, [String? tooltip]) {
     cell.l = target == null ? null : Hyperlink(target, tooltip: tooltip);
     return cell;
   }
 
-  /// Link interno para `Planilha!A1` (`cell_set_internal_link`).
+  /// Internal link to `Sheet1!A1` (`cell_set_internal_link`).
   Cell cellSetInternalLink(Cell cell, String range, [String? tooltip]) =>
       cellSetHyperlink(cell, '#$range', tooltip);
 
-  /// Acrescenta um comentário (`cell_add_comment`).
+  /// Adds a comment (`cell_add_comment`).
   void cellAddComment(Cell cell, String text, [String? author]) {
     (cell.c ??= []).add(CellComment(text, a: author ?? 'SheetJS'));
   }
 
-  /// Fórmula matricial em [range] (`sheet_set_array_formula`).
+  /// Array formula over [range] (`sheet_set_array_formula`).
   WorkSheet sheetSetArrayFormula(WorkSheet ws, Object range, String formula, {bool dynamic = false}) {
     final rng = range is String ? a.decodeRange(range) : range as CellRange;
     final rngstr = a.encodeRange(rng);
@@ -192,7 +192,7 @@ class SheetUtils {
   // Matriz → planilha
   // ---------------------------------------------------------------------
 
-  /// Planilha a partir de uma matriz de valores (`aoa_to_sheet`).
+  /// Sheet from a matrix of values (`aoa_to_sheet`).
   WorkSheet aoaToSheet(List<List<Object?>?> data,
           {Object? origin,
           String? dateNF,
@@ -208,10 +208,10 @@ class SheetUtils {
           nullError: nullError,
           date1904: date1904);
 
-  /// Grava a matriz [data] em [ws] (`sheet_add_aoa`). [origin] aceita
-  /// `"B2"`, [CellAddress], um número de linha, ou -1 para acrescentar depois
-  /// da última linha. Um item `Cell` é gravado como está; uma lista
-  /// `[valor, fórmula]` grava a fórmula.
+  /// Writes the [data] matrix to [ws] (`sheet_add_aoa`). [origin] accepts
+  /// `"B2"`, [CellAddress], a row number, or -1 to append after the last
+  /// row. A `Cell` item is written as is; a `[value, formula]` list writes
+  /// the formula.
   WorkSheet sheetAddAoa(WorkSheet? ws, List<List<Object?>?> data,
       {Object? origin,
       String? dateNF,
@@ -312,7 +312,7 @@ class SheetUtils {
   // JSON → planilha
   // ---------------------------------------------------------------------
 
-  /// Planilha a partir de uma lista de objetos (`json_to_sheet`).
+  /// Sheet from a list of objects (`json_to_sheet`).
   WorkSheet jsonToSheet(List<Map<String, Object?>> js,
           {List<String>? header,
           bool skipHeader = false,
@@ -328,8 +328,8 @@ class SheetUtils {
           cellDates: cellDates,
           nullError: nullError);
 
-  /// Grava [js] em [ws] (`sheet_add_json`). As chaves viram o cabeçalho, na
-  /// ordem de [header] e depois na ordem em que aparecem.
+  /// Writes [js] to [ws] (`sheet_add_json`). The keys become the header, in
+  /// the order of [header] and then in the order in which they appear.
   WorkSheet sheetAddJson(WorkSheet? ws, List<Map<String, Object?>> js,
       {List<String>? header,
       bool skipHeader = false,
@@ -435,16 +435,16 @@ class SheetUtils {
   // Planilha → JSON
   // ---------------------------------------------------------------------
 
-  /// Linhas da planilha (`sheet_to_json`).
+  /// Rows of the sheet (`sheet_to_json`).
   ///
-  /// [header]: `null` (a primeira linha vira as chaves), `1` (cada linha é uma
-  /// `List`), `'A'` (chaves são as letras das colunas) ou uma `List<String>`
-  /// com as chaves. [range]: `String`, [CellRange] ou um número de linha
-  /// inicial. [raw] (padrão `true`) devolve os valores brutos; `false` devolve
-  /// o texto formatado. [defval] preenche células vazias. [blankrows] mantém
-  /// linhas em branco (padrão: só com `header: 1`).
+  /// [header]: `null` (the first row becomes the keys), `1` (each row is a
+  /// `List`), `'A'` (keys are the column letters) or a `List<String>` with
+  /// the keys. [range]: `String`, [CellRange] or a starting row number.
+  /// [raw] (default `true`) returns the raw values; `false` returns the
+  /// formatted text. [defval] fills empty cells. [blankrows] keeps blank rows
+  /// (default: only with `header: 1`).
   ///
-  /// Números com formato de data viram `DateTime` (UTC "de parede").
+  /// Numbers with a date format become `DateTime` ("wall-clock" UTC).
   List<dynamic> sheetToJson(WorkSheet? sheet,
       {Object? header,
       Object? range,
@@ -580,13 +580,13 @@ class SheetUtils {
     return out;
   }
 
-  /// Igual a `sheetToJson(header: 1)`, com o tipo da lista.
+  /// Same as `sheetToJson(header: 1)`, with the list type.
   List<List<Object?>> sheetToRows(WorkSheet? sheet,
           {Object? range, bool raw = true, Object? defval = _undefined, bool? blankrows}) =>
       sheetToJson(sheet, header: 1, range: range, raw: raw, defval: defval, blankrows: blankrows)
           .cast<List<Object?>>();
 
-  /// Igual a [sheetToJson] com cabeçalho, com o tipo do mapa.
+  /// Same as [sheetToJson] with a header, with the map type.
   List<Map<String, Object?>> sheetToMaps(WorkSheet? sheet,
           {Object? header, Object? range, bool raw = true, Object? defval = _undefined, bool? blankrows}) =>
       sheetToJson(sheet, header: header, range: range, raw: raw, defval: defval, blankrows: blankrows)
@@ -596,7 +596,7 @@ class SheetUtils {
   // Planilha → texto
   // ---------------------------------------------------------------------
 
-  /// CSV (`sheet_to_csv`). [fs] separa campos e [rs] separa linhas.
+  /// CSV (`sheet_to_csv`). [fs] separates fields and [rs] separates rows.
   String sheetToCsv(WorkSheet? sheet,
       {String fs = ',',
       String rs = '\n',
@@ -659,12 +659,12 @@ class SheetUtils {
     return out.toString();
   }
 
-  /// Texto separado por tabulação (`sheet_to_txt`, sem a codificação UTF-16,
-  /// que fica a cargo do escritor `txt`).
+  /// Tab-separated text (`sheet_to_txt`, without the UTF-16 encoding, which is
+  /// left to the `txt` writer).
   String sheetToTxt(WorkSheet? sheet, {bool strip = false, bool blankrows = true}) =>
       sheetToCsv(sheet, fs: '\t', rs: '\n', strip: strip, blankrows: blankrows);
 
-  /// Comandos `A1=valor` (`sheet_to_formulae`). Textos começam com `'`.
+  /// `A1=value` commands (`sheet_to_formulae`). Strings start with `'`.
   List<String> sheetToFormulae(WorkSheet? sheet, {bool values = true}) {
     if (sheet == null || sheet.ref == null) return [];
     final r = sheet.ref!;
@@ -705,7 +705,7 @@ class SheetUtils {
     return cmds;
   }
 
-  /// Tabela HTML (`sheet_to_html`).
+  /// HTML table (`sheet_to_html`).
   String sheetToHtml(WorkSheet sheet, {String? id, bool editable = false, String? header, String? footer}) {
     const htmlBegin =
         '<html><head><meta charset="utf-8"/><title>SheetJS Table Export</title></head><body>';
@@ -771,7 +771,7 @@ class SheetUtils {
   }
 }
 
-/// Número como o JS o imprime (`String(1)` = `"1"`, não `"1.0"`).
+/// A number as JS prints it (`String(1)` = `"1"`, not `"1.0"`).
 String _numToString(num v) {
   if (v is int) return v.toString();
   final d = v.toDouble();
@@ -779,10 +779,10 @@ String _numToString(num v) {
   return d.toString();
 }
 
-/// Número como o JS o imprime.
+/// A number as JS prints it.
 String jsNumberToString(num v) => _numToString(v);
 
-/// Escapa HTML (`escapehtml` do SheetJS): entidades e quebra de linha → `<br/>`.
+/// Escapes HTML (SheetJS `escapehtml`): entities, and line break → `<br/>`.
 String escapeHtml(String s) {
   final b = StringBuffer();
   for (var i = 0; i < s.length; i++) {

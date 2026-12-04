@@ -2,90 +2,101 @@
 
 [![CI](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml/badge.svg)](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml)
 
-Port em Dart puro do [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (Community Edition) para ler e gravar planilhas. Inclui também um editor de ODS que altera o arquivo no lugar, sem reconstruí-lo.
+A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (Community Edition) for reading and writing spreadsheets. It also includes an ODS editor that modifies a file in place instead of rebuilding it.
 
-- **Sem dependências.** O `pubspec.yaml` não declara nenhum pacote. ZIP (inflate/deflate), CRC-32, XML e a formatação de números (SSF) foram escritos aqui.
-- **Roda em qualquer plataforma Dart** (VM, AOT, Flutter e web). Só `lib/io.dart` usa `dart:io`.
-- **Compatível com o SheetJS.** A leitura é comparada célula a célula com o SheetJS original (tipo, valor, texto exibido, fórmula, formato, link, comentário, mesclagens, `!ref` e `sheet_to_csv`).
+- **Zero dependencies.** `pubspec.yaml` declares no packages. ZIP (inflate/deflate), CRC-32, the XML layer and number formatting (SSF) are implemented here.
+- **Runs on every Dart platform** (VM, AOT, Flutter and the web). Only `lib/io.dart` uses `dart:io`.
+- **Compatible with SheetJS.** Parsing is compared cell by cell against the original SheetJS: type, value, formatted text, formula, number format, hyperlink, comments, merges, `!ref` and `sheet_to_csv` output.
 
-## Formatos
+## Formats
 
-| Formato | Leitura | Escrita | Observações |
+| Format | Read | Write | Notes |
 |---|---|---|---|
-| XLSX / XLSM | sim | sim | fórmulas (inclusive compartilhadas e matriciais), estilos numéricos, mesclagens, links, comentários, nomes definidos, autofiltro, 1904 |
-| ODS | sim | sim | também edição no lugar com `OdsDocument` |
-| FODS (ODS em XML plano) | sim | sim | |
-| CSV / TXT | sim | sim | detecção de separador, números e datas como no SheetJS; TXT em UTF-16LE |
-| HTML (tabela) | sim | sim | `data-t`, `data-v`, `data-z`, `colspan` e `rowspan` |
-| XLS, XLSB, Numbers… | não | não | formatos binários (CFB/BIFF) geram erro |
+| XLSX / XLSM | yes | yes | formulas (including shared and array formulas), number formats, merges, hyperlinks, comments, defined names, autofilter, 1904 date system |
+| ODS | yes | yes | also in-place editing with `OdsDocument` |
+| FODS (flat XML ODS) | yes | yes | |
+| CSV / TXT | yes | yes | separator, number and date detection as in SheetJS; TXT is UTF-16LE |
+| HTML (table) | yes | yes | `data-t`, `data-v`, `data-z`, `colspan` and `rowspan` |
+| XLS, XLSB, Numbers… | no | no | binary formats (CFB/BIFF) throw an error |
 
-## Uso
+## Usage
 
 ```dart
-import 'package:sheetjs_dart/io.dart'; // readFile/writeFile; na web use package:sheetjs_dart/sheetjs_dart.dart
+import 'package:sheetjs_dart/io.dart'; // readFile/writeFile; on the web use package:sheetjs_dart/sheetjs_dart.dart
 
 void main() {
-  final wb = readFile('planilha.ods');
+  final wb = readFile('workbook.ods');
   final ws = wb.sheets[wb.sheetNames.first]!;
 
-  // como XLSX.utils.sheet_to_json
-  final linhas = XLSX.utils.sheetToJson(ws);              // List<Map>
-  final matriz = XLSX.utils.sheetToJson(ws, header: 1);   // List<List>
+  // like XLSX.utils.sheet_to_json
+  final rows = XLSX.utils.sheetToJson(ws);              // List<Map>
+  final matrix = XLSX.utils.sheetToJson(ws, header: 1); // List<List>
   print(XLSX.utils.sheetToCsv(ws));
 
-  // célula a célula (modelo denso, como "!data")
-  final c = ws['B2'];               // Cell? com t, v, w, f, z, l, c...
+  // cell by cell (dense model, like "!data")
+  final c = ws['B2'];               // Cell? with t, v, w, f, z, l, c...
   print('${c?.t} ${c?.v} ${c?.w}');
 
-  // criar e gravar
-  final novo = XLSX.utils.aoaToSheet([
-    ['Nome', 'Valor'],
+  // create and write
+  final sheet = XLSX.utils.aoaToSheet([
+    ['Name', 'Value'],
     ['a', 1],
     ['b', 2.5],
   ]);
-  final out = XLSX.utils.bookNew(novo, 'Dados');
-  writeFile(out, 'saida.xlsx');                   // formato pela extensão
-  writeFile(out, 'saida.ods');
+  final out = XLSX.utils.bookNew(sheet, 'Data');
+  writeFile(out, 'out.xlsx');                     // format from the extension
+  writeFile(out, 'out.ods');
 }
 ```
 
-### Editar um ODS mantendo tudo o que não foi alterado
+On the web (or anywhere without `dart:io`), use `XLSX.read(bytes)` and `XLSX.write(wb, WriteOptions(...))`, which take and return `Uint8List`.
 
-`XLSX.read` + `XLSX.write` reconstrói o arquivo e só guarda o que o modelo do SheetJS representa. `OdsDocument` faz outra coisa: altera o `content.xml` e preserva o restante, como estilos, colunas, imagens, configurações, macros e as entradas do ZIP que não mudaram (copiadas byte a byte, sem recomprimir).
+### Editing an ODS file and keeping everything else intact
+
+`XLSX.read` + `XLSX.write` rebuilds the file and keeps only what the SheetJS model represents. `OdsDocument` works differently: it edits `content.xml` and preserves everything else, including styles, columns, images, settings, macros and every ZIP entry that did not change (copied byte for byte, without recompressing).
 
 ```dart
 import 'package:sheetjs_dart/io.dart';
 
 void main() {
-  final doc = openOds('planilha.ods');
-  final s = doc.sheet('Dados')!;
+  final doc = openOds('workbook.ods');
+  final s = doc.sheet('Data')!;
 
   print(s.getValue('A2'));                     // String, num, bool, DateTime, Duration
-  s.setValue('A2', 'CONCLUÍDO');               // mantém o estilo da célula
-  s.setValue('D2', DateTime.utc(2024, 3, 15)); // data com o formato do estilo
-  s.setFormula('M2', 'B2*2', cachedValue: 10); // fórmula no estilo A1
-  s.setComment('A2', 'revisado', author: 'Equipe');
-  s.setHyperlink('B2', 'https://exemplo.com');
-  s.appendRow(['nova', 'linha', 3]);
+  s.setValue('A2', 'DONE');                    // keeps the cell style
+  s.setValue('D2', DateTime.utc(2024, 3, 15)); // date, displayed with the style's format
+  s.setFormula('M2', 'B2*2', cachedValue: 10); // A1-style formula
+  s.setComment('A2', 'reviewed', author: 'Team');
+  s.setHyperlink('B2', 'https://example.com');
+  s.appendRow(['new', 'row', 3]);
   s.insertRows(10, 2);
   s.deleteRows(20, 1);
-  s.merge('A30:C31');
+  s.merge('A30:C31');                          // covered cells keep their content
 
-  final nova = doc.addSheet('Resumo');
-  nova.addRows([['Total', 123]]);
-  doc.sheet('Telefones')!.name = 'Fones';
+  final summary = doc.addSheet('Summary');
+  summary.addRows([['Total', 123]]);
+  doc.sheet('Contacts')!.name = 'Phones';
 
-  saveOds(doc, 'planilha-editada.ods');
+  saveOds(doc, 'workbook-edited.ods');
 }
 ```
 
-Linhas e colunas repetidas (`table:number-rows-repeated`, comuns em arquivos do LibreOffice com mais de 1 milhão de linhas vazias) não são expandidas. A edição divide só o trecho necessário.
+Repeated rows and columns (`table:number-rows-repeated`, common in LibreOffice files with over a million empty rows) are never expanded. An edit splits only the run it touches.
 
-## Equivalência com a API do SheetJS
+### Command line
+
+```sh
+dart run sheetjs_dart:sheetjs input.ods                     # first sheet as CSV on stdout
+dart run sheetjs_dart:sheetjs input.ods --sheet Products    # a specific sheet
+dart run sheetjs_dart:sheetjs input.ods output.xlsx         # convert (format from the extension)
+dart run sheetjs_dart:sheetjs input.xlsx output.json        # sheet_to_json
+```
+
+## SheetJS API mapping
 
 | SheetJS (JS) | sheetjs_dart |
 |---|---|
-| `XLSX.read(data, opts)` | `XLSX.read(bytesOuString, ReadOptions(...))` |
+| `XLSX.read(data, opts)` | `XLSX.read(bytesOrString, ReadOptions(...))` |
 | `XLSX.readFile(path)` | `readFile(path)` (`io.dart`) |
 | `XLSX.write(wb, {bookType, type:'buffer'})` | `XLSX.write(wb, WriteOptions(bookType: BookType.ods))` → `Uint8List` |
 | `XLSX.writeFile(wb, path)` | `writeFile(wb, path)` (`io.dart`) |
@@ -93,98 +104,104 @@ Linhas e colunas repetidas (`table:number-rows-repeated`, comuns em arquivos do 
 | `wb.Workbook.Names` / `.Sheets[i].Hidden` | `wb.workbook.names` / `wb.workbook.sheets[i].hidden` |
 | `ws['!ref']`, `ws['!merges']`, `ws['!cols']`, `ws['!rows']` | `ws.refString` / `ws.ref`, `ws.merges`, `ws.cols`, `ws.rows` |
 | `ws['!data'][r][c]` / `ws['A1']` | `ws.cellAt(r, c)` / `ws['A1']` |
-| `cell.t` (`'b' 'n' 's' 'd' 'e' 'z'`) | `cell.t` (`CellType.b` …; `cell.t.code` devolve a letra) |
-| `cell.v`, `w`, `f`, `F`, `z`, `l`, `c` | mesmos nomes |
-| `utils.encode_cell` / `decode_range` … | `encodeCell`, `decodeRange` … (também em `XLSX.utils`) |
+| `cell.t` (`'b' 'n' 's' 'd' 'e' 'z'`) | `cell.t` (`CellType.b` …; `cell.t.code` returns the letter) |
+| `cell.v`, `w`, `f`, `F`, `z`, `l`, `c` | same names |
+| `utils.encode_cell` / `decode_range` … | `encodeCell`, `decodeRange` … (also on `XLSX.utils`) |
 | `utils.book_new` / `book_append_sheet` | `bookNew` / `bookAppendSheet` |
 | `utils.aoa_to_sheet` / `sheet_add_aoa` | `aoaToSheet` / `sheetAddAoa` |
 | `utils.json_to_sheet` / `sheet_add_json` | `jsonToSheet` / `sheetAddJson` |
-| `utils.sheet_to_json` | `sheetToJson` (+ `sheetToRows`, `sheetToMaps` tipados) |
+| `utils.sheet_to_json` | `sheetToJson` (plus the typed `sheetToRows` and `sheetToMaps`) |
 | `utils.sheet_to_csv` / `sheet_to_txt` / `sheet_to_html` / `sheet_to_formulae` | `sheetToCsv` / `sheetToTxt` / `sheetToHtml` / `sheetToFormulae` |
 | `utils.format_cell` | `formatCell` |
 | `utils.cell_set_number_format` / `cell_set_hyperlink` / `cell_add_comment` / `sheet_set_array_formula` | `cellSetNumberFormat` / `cellSetHyperlink` / `cellAddComment` / `sheetSetArrayFormula` |
 | `XLSX.SSF.format(fmt, v)` | `SSF.format(fmt, v)` |
-| opções `cellDates`, `cellNF`, `cellText`, `cellFormula`, `sheetRows`, `sheets`, `dateNF`, `raw`, `FS` | `ReadOptions(cellDates: …, cellNF: …, …, fs: …)` |
-| opções `bookType`, `compression`, `bookSST`, `FS`, `RS` | `WriteOptions(bookType: …, compression: …, bookSST: …, fs: …, rs: …)` |
+| options `cellDates`, `cellNF`, `cellText`, `cellFormula`, `sheetRows`, `sheets`, `dateNF`, `raw`, `FS` | `ReadOptions(cellDates: …, cellNF: …, …, fs: …)` |
+| options `bookType`, `compression`, `bookSST`, `FS`, `RS` | `WriteOptions(bookType: …, compression: …, bookSST: …, fs: …, rs: …)` |
 
-Datas: `DateTime` é tratado como horário de parede em UTC (`DateTime.utc`), que é o equivalente a rodar o SheetJS com `TZ=UTC`. `datenum` e `numdate` seguem o SheetJS, inclusive o bug do ano 1900 e o sistema de 1904.
+Dates: a `DateTime` is treated as UTC wall-clock time (`DateTime.utc`), the equivalent of running SheetJS with `TZ=UTC`. `datenum` and `numdate` follow SheetJS, including the 1900 leap-year bug and the 1904 date system.
 
-## Diferenças em relação ao SheetJS
+## Differences from SheetJS
 
-O port reproduz o comportamento do original, com estas exceções deliberadas, todas em casos em que o SheetJS 0.20.3 dá um resultado incorreto:
+The port reproduces the original's behavior, with the following deliberate exceptions. Each one is a case where SheetJS 0.20.3 produces an incorrect result:
 
-1. **Fórmulas ODS com coluna inteira ou planilha com `$`.** `of:=COUNTIF([.L:.L];[$Produtos.A5])` vira `COUNTIF(L:L,Produtos!A5)`. O SheetJS deixa `COUNTIF([.L:.L],[Produtos.A5])`, que o Excel não aceita. O port usa um tokenizador que respeita textos entre aspas; o SheetJS também troca `;` por `,` dentro deles (`" ; "` vira `" , "`).
-2. **Nomes definidos ODS.** `$Pedidos.$A$6:.$M$4613` vira `Pedidos!$A$6:$M$4613`. O SheetJS perde o `$` antes de `:` e gera `$A6`.
-3. **`number:textual="false"`.** O port interpreta o atributo como booleano. O SheetJS o trata como verdadeiro, e um mês `mm` vira `mmmm` ao reler um ODS gravado por ele mesmo.
-4. **CSV em bytes sem BOM.** O port decodifica como UTF-8 (com recuo para cp1252 se não for UTF-8 válido). O SheetJS trata os bytes como latin1 (`Â»` no lugar de `»`).
-5. **Célula ODS com `office:string-value` e sem `text:p`.** O port a mantém como texto, sem transformá-la em stub.
-6. **Mesclagem de células vazias em ODS.** O LibreOffice grava a âncora autofechada (`<table:table-cell table:number-columns-spanned="3" …/>`). O SheetJS ignora essa mesclagem; o port a lê.
-7. **Fórmulas matriciais ODS.** O SheetJS não zera a lista de matrizes entre planilhas, e uma célula sem fórmula de outra planilha, na mesma posição, herda o `F`. O port a zera a cada planilha.
-8. **Funções de data e hora.**
-   - `numdate(v)` com `60 <= v < 61` (o falso 29/02/1900) devolve 01/03/1900 mais a fração. O JS devolve o próprio número, e em Dart o retorno precisa ser `DateTime`.
-   - `parseIsoDuration` devolve `null` onde o JS lança exceção.
-   - `parseIsoDate` aceita só os padrões do SheetJS e ISO com `Z` ou `±HH:MM`. Não aceita os formatos livres do `Date.parse` do V8.
+1. **ODS formulas with whole-column references or `$Sheet` references.** `of:=COUNTIF([.L:.L];[$Products.A5])` becomes `COUNTIF(L:L,Products!A5)`. SheetJS leaves `COUNTIF([.L:.L],[Products.A5])`, which Excel rejects. The port uses a tokenizer that respects quoted strings; SheetJS also replaces `;` with `,` inside them (`" ; "` becomes `" , "`).
+2. **ODS defined names.** `$Orders.$A$6:.$M$4613` becomes `Orders!$A$6:$M$4613`. SheetJS drops the `$` before `:` and produces `$A6`.
+3. **`number:textual="false"`.** The port reads the attribute as a boolean. SheetJS treats it as true, so an `mm` month turns into `mmmm` when re-reading an ODS file that SheetJS itself wrote.
+4. **CSV bytes without a BOM.** The port decodes them as UTF-8 (falling back to cp1252 when the bytes are not valid UTF-8). SheetJS treats them as latin1 (`Â»` instead of `»`).
+5. **ODS cell with `office:string-value` and no `text:p`.** The port keeps it as a text cell instead of turning it into a stub.
+6. **Merged empty cells in ODS.** LibreOffice writes the anchor as a self-closing element (`<table:table-cell table:number-columns-spanned="3" …/>`). SheetJS ignores that merge; the port reads it.
+7. **ODS array formulas.** SheetJS does not reset its list of array ranges between sheets, so a cell without a formula at the same position in a later sheet inherits the `F` range. The port resets the list for every sheet.
+8. **Date and time helpers.**
+   - `numdate(v)` with `60 <= v < 61` (the fictitious 1900-02-29) returns 1900-03-01 plus the fraction. JavaScript returns the number itself, but in Dart the return type must be `DateTime`.
+   - `parseIsoDuration` returns `null` where JavaScript throws.
+   - `parseIsoDate` accepts only the SheetJS patterns and ISO 8601 with `Z` or `±HH:MM`. It does not accept the free-form strings that V8's `Date.parse` understands.
 
-A formatação de números (`SSF`) é idêntica à do `xlsx.full.min.js` 0.20.3 em 377.713 casos de teste e em mais 5,5 milhões de casos aleatórios. Isso vale inclusive para o arredondamento sem tratamento de sinal: `SSF.format('0.00', -0.125)` dá `-0.12`.
+Number formatting (`SSF`) matches `xlsx.full.min.js` 0.20.3 exactly in 377,713 test cases and in another 5.5 million randomized cases. That includes rounding without sign handling: `SSF.format('0.00', -0.125)` returns `-0.12`.
 
-Não portado: formatos binários (XLS/BIFF, XLSB, Numbers, Lotus, etc.), estilos de célula além do formato numérico (`cellStyles`), gráficos e VBA (no XLSX).
+Not ported: binary formats (XLS/BIFF, XLSB, Numbers, Lotus, etc.), cell styles beyond number formats (`cellStyles`), charts and VBA (in XLSX).
 
-## Desempenho
+## Performance
 
-Amostra `test/fixtures/amostra.ods` (dados fictícios, veja abaixo): 0,8 MB compactado e `content.xml` de 14 MB, com 5 planilhas e cerca de 86 mil células, declaradas com 1.048.576 linhas (as vazias como linhas repetidas). Melhor de 5 execuções, Windows 11, Dart 3.6 AOT e Node 22:
+Sample `test/fixtures/amostra.ods` (synthetic data, see below): 0.8 MB compressed with a 14 MB `content.xml`, 5 sheets and about 86,000 cells, each sheet declared with 1,048,576 rows (the empty ones as repeated rows). Best of 5 runs, Windows 11, Dart 3.6 AOT and Node 22:
 
-| Operação | sheetjs_dart (AOT) | SheetJS 0.20.3 (Node 22) |
+| Operation | sheetjs_dart (AOT) | SheetJS 0.20.3 (Node 22) |
 |---|---:|---:|
-| ler ODS | 581 ms | 2251 ms |
-| gravar XLSX | 166 ms | 219 ms |
-| ler XLSX | 182 ms | 471 ms |
-| gravar ODS | 296 ms | 397 ms |
-| ler o ODS gerado | 428 ms | 1946 ms |
-| `sheetToJson` (5 planilhas) | 19 ms | 60 ms |
-| `sheetToCsv` (5 planilhas) | 12 ms | 41 ms |
-| `OdsDocument.open` | 389 ms | não existe |
-| `OdsDocument`: editar 1 célula e salvar | 244 ms | não existe |
+| read ODS | 581 ms | 2251 ms |
+| write XLSX | 166 ms | 219 ms |
+| read XLSX | 182 ms | 471 ms |
+| write ODS | 296 ms | 397 ms |
+| read the written ODS | 428 ms | 1946 ms |
+| `sheetToJson` (5 sheets) | 19 ms | 60 ms |
+| `sheetToCsv` (5 sheets) | 12 ms | 41 ms |
+| `OdsDocument.open` | 389 ms | n/a |
+| `OdsDocument`: edit 1 cell and save | 244 ms | n/a |
 
-Em JIT (`dart run`), os tempos são parecidos. Para reproduzir: `dart run tool/bench.dart` ou `dart compile exe tool/bench.dart`.
+JIT (`dart run`) timings are similar. To reproduce: `dart run tool/bench.dart`, or `dart compile exe tool/bench.dart`.
 
-Pontos que ajudam no desempenho:
-- leitura de XML em uma passada, sem árvore e sem RegExp;
-- modelo denso;
-- linhas repetidas mantidas compactas;
-- inflate por tabelas;
-- cópia bruta das entradas do ZIP não alteradas;
-- cache dos formatos numéricos já compilados.
+What makes it fast:
+- single-pass XML scanning, with no DOM and no RegExp;
+- a dense cell model;
+- repeated rows kept compact;
+- table-driven inflate;
+- raw copying of unchanged ZIP entries;
+- a cache of compiled number formats.
 
-## Testes
+## Tests
 
-Os testes não usam `package:test`, para manter zero dependências. Cada arquivo roda sozinho:
+The tests do not use `package:test`, to keep zero dependencies. Each file runs on its own:
 
 ```sh
-dart run test/compat_test.dart     # leitura idêntica ao SheetJS (referências em test/fixtures/ref)
-dart run test/ods_edit_test.dart   # edição de ODS
-dart run test/utils_test.dart      # utils e ida e volta em todos os formatos
-dart run test/ssf_test.dart        # formatação de números contra o SSF do SheetJS
+dart run test/compat_test.dart     # parsing identical to SheetJS (references in test/fixtures/ref)
+dart run test/ods_edit_test.dart   # ODS editing
+dart run test/utils_test.dart      # utils and round trips through every format
+dart run test/ssf_test.dart        # number formatting against the SheetJS SSF
 dart run test/zip_test.dart        # inflate/deflate/zip
 ```
 
 ### Fixtures
 
-Todas as planilhas de teste são fictícias e geradas por código:
+Every test spreadsheet is synthetic and generated by code:
 
-- `tool/gen_amostra.dart` gera `test/fixtures/amostra.ods` e `test/fixtures/dados.csv` (determinístico: o CI confere que os arquivos versionados batem com o gerador). A amostra reproduz o que o LibreOffice grava na prática: linhas e colunas repetidas, estilos de data/hora/moeda/percentual/texto, mapas condicionais, mesclagens (inclusive vazias), fórmulas, erros, validação por lista, nomes definidos, autofiltro, comentários, links, imagem, planilha oculta e os casos de espaço em branco do `text:p`.
-- `tool/gen_fixtures.sh` roda o gerador e o SheetJS original para criar `test/fixtures/amostra_sheetjs.{ods,fods,xlsx}` e as referências em `test/fixtures/ref/` (não versionadas):
+- `tool/gen_amostra.dart` generates `test/fixtures/amostra.ods` and `test/fixtures/dados.csv`. It is deterministic, and CI checks that the committed files match the generator. The sample reproduces what LibreOffice writes in practice: repeated rows and columns, date/time/currency/percentage/text styles, conditional number formats, merges (including empty ones), formulas, errors, list validation, defined names, autofilter, comments, hyperlinks, an image, a hidden sheet and the whitespace cases of `text:p`.
+- `tool/gen_fixtures.sh` runs the generator and the original SheetJS to create `test/fixtures/amostra_sheetjs.{ods,fods,xlsx}` and the references in `test/fixtures/ref/` (not committed):
 
 ```sh
 curl -sSfLO https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz && tar xzf xlsx-0.20.3.tgz
 SHEETJS_LIB=$PWD/package/dist/xlsx.full.min.js sh tool/gen_fixtures.sh
 ```
 
-Com `SHEETJS_LIB` definido, `utils_test` também confirma que o SheetJS lê os XLSX, ODS e FODS gerados pelo port. `tool/web_smoke.dart` roda o essencial compilado com dart2js no Node.
+With `SHEETJS_LIB` set, `utils_test` also checks that SheetJS reads the XLSX, ODS and FODS files written by the port. `tool/web_smoke.dart` runs the essentials compiled with dart2js on Node.
 
 ### CI
 
-`.github/workflows/ci.yml` roda, em Linux (Dart estável e 3.6.2) e Windows: análise estática com `--fatal-infos`, geração das fixtures e das referências com o SheetJS 0.20.3 oficial (hash conferido), todos os testes, o teste de fumaça na web, a CLI e o exemplo em AOT e o benchmark (no resumo da execução).
+`.github/workflows/ci.yml` runs on Linux (Dart stable and 3.6.2) and Windows:
+- static analysis with `--fatal-infos`;
+- fixture and reference generation with the official SheetJS 0.20.3 (hash-checked);
+- every test;
+- the web smoke test;
+- the CLI and the example compiled AOT;
+- the benchmark, published to the run summary.
 
-## Licença e atribuição
+## License and attribution
 
-Este pacote é um trabalho derivado do SheetJS Community Edition, © SheetJS LLC, distribuído sob a [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). O código foi traduzido para Dart e reestruturado (leitores sem RegExp, ZIP próprio, editor de ODS). Os nomes de funções e o modelo de dados seguem o original.
+This package is a derivative work of SheetJS Community Edition, © SheetJS LLC, distributed under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). The code was translated to Dart and restructured (RegExp-free parsers, a custom ZIP implementation, the ODS editor). Function names and the data model follow the original.

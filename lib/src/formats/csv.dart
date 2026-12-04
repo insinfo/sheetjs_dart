@@ -1,5 +1,5 @@
-/// Leitura de CSV/TSV/DSV, portada de `dsv_to_sheet_str` e `guess_sep`
-/// (`bits/77_parsetab.js`) e de `fuzzynum`/`fuzzydate` (`bits/20_jsutils.js`).
+/// Reading of CSV/TSV/DSV, ported from `dsv_to_sheet_str` and `guess_sep`
+/// (`bits/77_parsetab.js`) and from `fuzzynum`/`fuzzydate` (`bits/20_jsutils.js`).
 library;
 
 import '../model/address.dart';
@@ -12,7 +12,7 @@ import '../ssf/ssf.dart';
 const Map<int, String> _guessSeps = {0x2C: ',', 0x09: '\t', 0x3B: ';', 0x7C: '|'};
 const Map<int, int> _sepWeights = {0x2C: 3, 0x09: 2, 0x3B: 1, 0x7C: 0};
 
-/// Separador mais frequente fora de aspas nos primeiros 1024 caracteres.
+/// The most frequent separator outside quotes in the first 1024 characters.
 String guessSeparator(String str) {
   final cnt = <int, int>{};
   var instr = false;
@@ -50,7 +50,7 @@ String _jsTrim(String s) {
 
 final RegExp _decimal = RegExp(r'^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$');
 
-/// `Number(s)` do JavaScript.
+/// JavaScript `Number(s)`.
 double jsNumber(String s) {
   final t = _jsTrim(s);
   if (t.isEmpty) return 0;
@@ -77,8 +77,8 @@ final RegExp _digit = RegExp(r'\d');
 final RegExp _thousands = RegExp(r'(\d),(\d)');
 final RegExp _paren = RegExp(r'[(]([^()]*)[)]');
 
-/// `fuzzynum`: número com separador de milhar, `$`, `%` ou parênteses.
-/// Devolve `NaN` se não for número.
+/// `fuzzynum`: number with thousands separator, `$`, `%` or parentheses.
+/// Returns `NaN` if it is not a number.
 double fuzzyNum(String s) {
   var v = jsNumber(s);
   if (!v.isNaN) return v.isFinite ? v : double.nan;
@@ -138,10 +138,10 @@ DateTime _fuzzyTime2(RegExpMatch m) {
 bool _valid(int y, int mo, int d, int h, int mi, int s) =>
     mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && h <= 24 && mi < 60 && s < 60 && DateTime.utc(y, mo, d).month == mo;
 
-/// `fuzzydate`: data/hora em texto, ou `null`. Aceita ISO, horas soltas
-/// (`13:45`, `1:45 pm`) e datas numéricas `m/d/aaaa`, `aaaa-m-d` (como o
-/// motor JS, que o SheetJS consulta, e com a mesma recusa de textos com
-/// letras).
+/// `fuzzydate`: date/time in text, or `null`. Accepts ISO, standalone times
+/// (`13:45`, `1:45 pm`) and numeric dates `m/d/aaaa`, `aaaa-m-d` (like the
+/// JS engine, which SheetJS relies on, and with the same rejection of text
+/// containing letters).
 DateTime? fuzzyDate(String s) {
   var m = _fdiso.firstMatch(s);
   if (m != null) return parseIsoDate(s);
@@ -188,11 +188,11 @@ DateTime? fuzzyDate(String s) {
 
 final RegExp _dateNFtokens = RegExp(r'[dD]+|[mM]+|[yYeE]+|[Hh]+|[Ss]+');
 
-/// `dateNF_regex`: RegExp que reconhece textos no formato [dateNF].
+/// `dateNF_regex`: RegExp that recognizes text in the [dateNF] format.
 RegExp dateNFRegex(String dateNF) =>
     RegExp('^${dateNF.replaceAll(_dateNFtokens, '__D__').replaceAll(RegExp(r'[.*+?^${}()|[\]\\]'), r'\$&').replaceAll('__D__', r'(\d+)')}\$');
 
-/// `dateNF_fix`: monta a data ISO a partir dos grupos de [match].
+/// `dateNF_fix`: builds the ISO date from the groups of [match].
 String dateNFFix(String dateNF, RegExpMatch match) {
   var y = -1, mo = -1, d = -1, h = -1, mi = -1, s = -1;
   final toks = _dateNFtokens.allMatches(dateNF).toList();
@@ -233,7 +233,7 @@ String dateNFFix(String dateNF, RegExpMatch match) {
 
 final RegExp _fuzzyFmla = RegExp(r'^=[A-Za-z_][\w.]*\(.*\)$|^=[$A-Za-z]+\$?\d+');
 
-/// CSV/TSV → planilha (`dsv_to_sheet_str`).
+/// CSV/TSV → sheet (`dsv_to_sheet_str`).
 WorkSheet csvToSheet(String str, ReadOptions o) {
   var sep = '';
   if (str.startsWith('sep=') && str.length > 5) {

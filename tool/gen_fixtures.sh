@@ -1,15 +1,15 @@
 #!/usr/bin/env sh
-# Regenera as fixtures fictícias e as referências do SheetJS original.
-# Uso: SHEETJS_LIB=/caminho/xlsx.full.min.js sh tool/gen_fixtures.sh
-#   (xlsx.full.min.js do SheetJS 0.20.3: https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js)
+# Regenerates the synthetic fixtures and the references from the original SheetJS.
+# Usage: SHEETJS_LIB=/path/to/xlsx.full.min.js sh tool/gen_fixtures.sh
+#   (SheetJS 0.20.3 xlsx.full.min.js: https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js)
 set -e
-: "${SHEETJS_LIB:?defina SHEETJS_LIB com o caminho do xlsx.full.min.js}"
+: "${SHEETJS_LIB:?set SHEETJS_LIB to the path of xlsx.full.min.js}"
 export TZ=UTC
 F=test/fixtures
 R=$F/ref
 mkdir -p "$R"
 dart run tool/gen_amostra.dart
-# arquivos gravados pelo próprio SheetJS a partir da amostra
+# files written by SheetJS itself from the sample
 node -e '
 const X = require(process.argv[1]); const fs = require("fs");
 const wb = X.read(fs.readFileSync(process.argv[2]));

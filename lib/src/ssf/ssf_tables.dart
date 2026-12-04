@@ -27,7 +27,7 @@ const List<List<String>> _months = [
   ['D', 'Dec', 'December'],
 ];
 
-/// `SSF_init_table`: formatos embutidos.
+/// `SSF_init_table`: built-in formats.
 const Map<int, String> _initTable = {
   0: 'General',
   1: '0',
@@ -60,7 +60,7 @@ const Map<int, String> _initTable = {
   56: '"上午/下午 "hh"時"mm"分"ss"秒 "',
 };
 
-/// `SSF_default_map`: índices que, na falta, usam outro índice da tabela.
+/// `SSF_default_map`: indices that, when missing, use another table index.
 const Map<int, int> _defaultMap = {
   5: 37, 6: 38, 7: 39, 8: 40, //
   23: 0, 24: 0, 25: 0, 26: 0, //
@@ -76,7 +76,7 @@ const Map<int, int> _defaultMap = {
   82: 0,
 };
 
-/// `SSF_default_str`: formatos contábeis sem equivalente na tabela.
+/// `SSF_default_str`: accounting formats with no equivalent in the table.
 const Map<int, String> _defaultStr = {
   5: '"\$"#,##0_);\\("\$"#,##0\\)',
   63: '"\$"#,##0_);\\("\$"#,##0\\)',
@@ -92,9 +92,9 @@ const Map<int, String> _defaultStr = {
   44: '_("\$"* #,##0.00_);_("\$"* \\(#,##0.00\\);_("\$"* "-"??_);_(@_)',
 };
 
-/// `SSFImplicit` (bits/11_ssfutils.js): formatos implícitos que o Excel usa
-/// para índices não gravados no arquivo. Observação: as entradas 41..44 são
-/// copiadas literalmente do SheetJS, onde `'\('` em JS vira só `(`.
+/// `SSFImplicit` (bits/11_ssfutils.js): implicit formats that Excel uses for
+/// indices not stored in the file. Note: entries 41..44 are copied verbatim
+/// from SheetJS, where `'\('` in JS becomes just `(`.
 const Map<int, String> _implicit = {
   5: '"\$"#,##0_);\\("\$"#,##0\\)',
   6: '"\$"#,##0_);[Red]\\("\$"#,##0\\)',
@@ -135,8 +135,8 @@ const Map<int, String> _implicit = {
   81: 'mmss.0',
 };
 
-/// `bad_formats` (bits/11_ssfutils.js): formatos inválidos gravados por outras
-/// ferramentas e a correção aplicada por `SSF__load`.
+/// `bad_formats` (bits/11_ssfutils.js): invalid formats written by other
+/// tools and the fix applied by `SSF__load`.
 const Map<String, String> _badFormats = {
   'd.m': 'd\\.m',
 };

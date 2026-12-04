@@ -1,6 +1,6 @@
-/// Leitura de tabelas HTML, portada de `html_to_sheet` (`bits/79_html.js`).
-/// Cada `<table>` vira uma planilha. Os atributos `data-t`, `data-v`, `data-z`
-/// e `data-f` gravados por `sheetToHtml` são respeitados.
+/// Reading of HTML tables, ported from `html_to_sheet` (`bits/79_html.js`).
+/// Each `<table>` becomes a sheet. The `data-t`, `data-v`, `data-z` and
+/// `data-f` attributes written by `sheetToHtml` are honored.
 library;
 
 import '../model/address.dart';
@@ -23,7 +23,7 @@ final List<(RegExp, String)> _entities = [
   ('amp', '&'),
 ].map((e) => (RegExp('&${e.$1};', caseSensitive: false), e.$2)).toList();
 
-/// `htmldecode`: texto de um trecho HTML.
+/// `htmldecode`: text of an HTML fragment.
 String htmlDecode(String str) {
   var o = str
       .replaceFirst(RegExp(r'^[\t\n\r ]+'), '')
@@ -52,7 +52,7 @@ Map<String, String> _attrs(String tag) {
   return m;
 }
 
-/// Uma `<table>` → planilha.
+/// A `<table>` → sheet.
 WorkSheet htmlTableToSheet(String table, ReadOptions opts) {
   final ws = WorkSheet();
   final rows = table.split(RegExp(r'<tr[\s>]', caseSensitive: false));
@@ -150,7 +150,7 @@ WorkSheet htmlTableToSheet(String table, ReadOptions opts) {
   return ws;
 }
 
-/// Documento HTML → pasta (uma planilha por `<table>`).
+/// HTML document → workbook (one sheet per `<table>`).
 WorkBook htmlToWorkbook(String html, ReadOptions opts) {
   final wb = WorkBook();
   final re = RegExp(r'<table[\s>][\s\S]*?</table>', caseSensitive: false);

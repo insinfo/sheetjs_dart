@@ -1,56 +1,56 @@
-/// Opções de leitura e escrita, com os nomes e padrões do SheetJS
+/// Read and write options, with SheetJS names and defaults
 /// (`fix_read_opts` / `fix_write_opts`).
 library;
 
-/// Opções de [XLSX.read] (`ParsingOptions` do SheetJS).
+/// Options for [XLSX.read] (SheetJS `ParsingOptions`).
 class ReadOptions {
-  /// Lê fórmulas em `cell.f` (`cellFormula`, padrão `true`).
+  /// Reads formulas into `cell.f` (`cellFormula`, default `true`).
   final bool cellFormula;
 
-  /// Gera `cell.h` com o texto rico em HTML (`cellHTML`).
+  /// Generates `cell.h` with the rich text as HTML (`cellHTML`).
   final bool cellHTML;
 
-  /// Guarda o formato numérico em `cell.z` mesmo quando é `General`
+  /// Stores the number format in `cell.z` even when it is `General`
   /// (`cellNF`).
   final bool cellNF;
 
-  /// Gera o texto formatado `cell.w` (`cellText`, padrão `true`).
+  /// Generates the formatted text `cell.w` (`cellText`, default `true`).
   final bool cellText;
 
-  /// Datas como `DateTime` (`t: 'd'`) em vez de números de série
+  /// Dates as `DateTime` (`t: 'd'`) instead of serial numbers
   /// (`cellDates`).
   final bool cellDates;
 
-  /// Guarda informações de estilo em `cell.s` (`cellStyles`).
+  /// Stores style information in `cell.s` (`cellStyles`).
   final bool cellStyles;
 
-  /// Formato usado para datas sem formato próprio (`dateNF`).
+  /// Format used for dates without a format of their own (`dateNF`).
   final String? dateNF;
 
-  /// Cria células vazias (`t: 'z'`) para células sem valor (`sheetStubs`).
+  /// Creates empty cells (`t: 'z'`) for cells without a value (`sheetStubs`).
   final bool sheetStubs;
 
-  /// Lê no máximo esse número de linhas por planilha; 0 = todas
+  /// Reads at most this number of rows per sheet; 0 = all
   /// (`sheetRows`).
   final int sheetRows;
 
-  /// Lê só os nomes das planilhas (`bookSheets`).
+  /// Reads only the sheet names (`bookSheets`).
   final bool bookSheets;
 
-  /// Lê só as propriedades do documento (`bookProps`).
+  /// Reads only the document properties (`bookProps`).
   final bool bookProps;
 
-  /// Lê só estas planilhas: nome, índice ou lista de nomes/índices
+  /// Reads only these sheets: name, index or list of names/indexes
   /// (`sheets`).
   final Object? sheets;
 
-  /// CSV/texto: não converte números e datas, mantém tudo como texto (`raw`).
+  /// CSV/text: does not convert numbers and dates, keeps everything as text (`raw`).
   final bool raw;
 
-  /// CSV: separador de campos; `null` detecta (`FS`).
+  /// CSV: field separator; `null` auto-detects (`FS`).
   final String? fs;
 
-  /// Lança erro em vez de ignorar construções não suportadas (`WTF`).
+  /// Throws an error instead of ignoring unsupported constructs (`WTF`).
   final bool wtf;
 
   const ReadOptions({
@@ -71,7 +71,7 @@ class ReadOptions {
     this.wtf = false,
   });
 
-  /// A planilha [index] de nome [name] deve ser lida?
+  /// Whether sheet [index] named [name] should be read.
   bool wantsSheet(int index, String name) {
     final s = sheets;
     if (s == null) return true;
@@ -87,7 +87,7 @@ class ReadOptions {
   }
 }
 
-/// Formatos de saída suportados por [XLSX.write].
+/// Output formats supported by [XLSX.write].
 enum BookType {
   xlsx,
   xlsm,
@@ -108,48 +108,48 @@ enum BookType {
         _ => throw ArgumentError('Formato de saída não suportado: $s'),
       };
 
-  /// Formatos de uma planilha só (usam [WriteOptions.sheet]).
+  /// Single-sheet formats (they use [WriteOptions.sheet]).
   bool get singleSheet => this == csv || this == txt || this == html;
 }
 
-/// Opções de [XLSX.write] (`WritingOptions` do SheetJS).
+/// Options for [XLSX.write] (SheetJS `WritingOptions`).
 class WriteOptions {
-  /// Formato (`bookType`), padrão `xlsx`.
+  /// Format (`bookType`), default `xlsx`.
   final BookType bookType;
 
-  /// Planilha usada nos formatos de uma planilha só: nome ou índice
+  /// Sheet used by single-sheet formats: name or index
   /// (`sheet`).
   final Object? sheet;
 
-  /// Comprime as partes do ZIP (`compression`). Ao contrário do SheetJS, o
-  /// padrão é `true`: a compressão é rápida e reduz muito o arquivo.
+  /// Compresses the ZIP parts (`compression`). Unlike SheetJS, the default
+  /// is `true`: compression is fast and greatly reduces the file size.
   final bool compression;
 
-  /// Nível do DEFLATE (1 a 9).
+  /// DEFLATE level (1 to 9).
   final int compressionLevel;
 
-  /// XLSX: textos em tabela compartilhada (`bookSST`).
+  /// XLSX: strings in a shared string table (`bookSST`).
   final bool bookSST;
 
-  /// Grava datas como `t: 'd'` quando o formato suporta (`cellDates`).
+  /// Writes dates as `t: 'd'` when the format supports it (`cellDates`).
   final bool cellDates;
 
-  /// Ignora erros de célula ao escrever (`ignoreEC`), padrão `true`.
+  /// Ignores cell errors when writing (`ignoreEC`), default `true`.
   final bool ignoreEC;
 
-  /// CSV: separador de campos (`FS`).
+  /// CSV: field separator (`FS`).
   final String fs;
 
-  /// CSV: separador de linhas (`RS`).
+  /// CSV: row separator (`RS`).
   final String rs;
 
-  /// CSV: remove separadores no fim das linhas (`strip`).
+  /// CSV: removes separators at the end of rows (`strip`).
   final bool strip;
 
-  /// CSV: mantém linhas em branco (`blankrows`).
+  /// CSV: keeps blank rows (`blankrows`).
   final bool blankrows;
 
-  /// CSV: grava BOM UTF-8 no começo.
+  /// CSV: writes a UTF-8 BOM at the start.
   final bool bom;
 
   const WriteOptions({

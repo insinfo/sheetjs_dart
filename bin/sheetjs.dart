@@ -1,7 +1,7 @@
-// Conversor de linha de comando, no estilo do xlsx-cli do SheetJS.
-// Uso: dart run sheetjs_dart:sheetjs <entrada> [saida] [--sheet nome] [--fs ;]
-//   Sem saída, escreve a planilha como CSV na saída padrão.
-//   O formato de saída vem da extensão (.xlsx .ods .fods .csv .txt .html .json).
+// Command-line converter, in the style of the SheetJS xlsx-cli.
+// Usage: dart run sheetjs_dart:sheetjs <input> [output] [--sheet name] [--fs ;]
+//   Without an output, prints the sheet as CSV to stdout.
+//   The output format comes from the extension (.xlsx .ods .fods .csv .txt .html .json).
 import 'dart:convert';
 import 'dart:io';
 
@@ -17,14 +17,14 @@ void main(List<String> args) {
       case '--fs':
         fs = args[++i];
       case '--help' || '-h':
-        stdout.writeln('uso: sheetjs <entrada> [saida] [--sheet nome] [--fs separador]');
+        stdout.writeln('usage: sheetjs <input> [output] [--sheet name] [--fs separator]');
         return;
       default:
         pos.add(args[i]);
     }
   }
   if (pos.isEmpty) {
-    stderr.writeln('uso: sheetjs <entrada> [saida] [--sheet nome] [--fs separador]');
+    stderr.writeln('usage: sheetjs <input> [output] [--sheet name] [--fs separator]');
     exitCode = 64;
     return;
   }
@@ -32,7 +32,7 @@ void main(List<String> args) {
   final name = sheet ?? wb.sheetNames.first;
   final ws = wb.sheets[name];
   if (ws == null) {
-    stderr.writeln('planilha não encontrada: $name (há ${wb.sheetNames.join(', ')})');
+    stderr.writeln('sheet not found: $name (available: ${wb.sheetNames.join(', ')})');
     exitCode = 1;
     return;
   }

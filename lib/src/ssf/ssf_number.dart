@@ -15,7 +15,7 @@ part of 'ssf.dart';
 // `(val|0) === val` nunca é verdadeiro.
 // ===========================================================================
 
-/// Erro equivalente ao `TypeError` do JS em pontos onde o SheetJS quebra.
+/// Error equivalent to the JS `TypeError` at points where SheetJS breaks.
 class _JsTypeError extends Error {
   final String message;
   _JsTypeError(this.message);
@@ -40,22 +40,22 @@ String _pad0i(int v, int d) {
   return t.length >= d ? t : _fill('0', d - t.length) + t;
 }
 
-/// `pad_(v, d)`: preenche com espaços à esquerda.
+/// `pad_(v, d)`: left-pads with spaces.
 String _padSp(double v, int d) {
   final t = jsNumToString(v);
   return t.length >= d ? t : _fill(' ', d - t.length) + t;
 }
 
-/// `rpad_(v, d)`: preenche com espaços à direita.
+/// `rpad_(v, d)`: right-pads with spaces.
 String _rpadSp(double v, int d) {
   final t = jsNumToString(v);
   return t.length >= d ? t : t + _fill(' ', d - t.length);
 }
 
-/// `pad0r(v, d)`: arredonda (Math.round) e preenche com zeros.
+/// `pad0r(v, d)`: rounds (Math.round) and pads with zeros.
 String _pad0r(double v, int d) => _pad0(jsRound(v), d);
 
-/// `hashq`: remove `#`, troca `?` por espaço.
+/// `hashq`: removes `#` and replaces `?` with a space.
 String _hashq(String str) {
   if (!str.contains('#') && !str.contains('?')) return str;
   final sb = StringBuffer();
@@ -67,13 +67,13 @@ String _hashq(String str) {
   return sb.toString();
 }
 
-/// `rnd(val, d)` como no build publicado 0.20.3:
+/// `rnd(val, d)` as in the published 0.20.3 build:
 /// `"" + (Math.round(val * dd) / dd)`.
 ///
-/// Os `bits/` mais novos do repositório arredondam negativos pelo módulo
-/// (`sgn * round(sgn * val * dd)`), mas o 0.20.3 publicado não; é ele a
-/// referência. Ex.: `format("0.00", -0.125)` dá `"-0.12"` (Math.round leva o
-/// meio para +∞).
+/// The newer `bits/` in the repository round negatives by absolute value
+/// (`sgn * round(sgn * val * dd)`), but the published 0.20.3 does not, and it
+/// is the reference. E.g. `format("0.00", -0.125)` gives `"-0.12"` (Math.round
+/// rounds half toward +∞).
 String _rnd(double val, int d) {
   final dd = jsPow10(d);
   return jsNumToString(jsRound(val * dd) / dd);
@@ -103,9 +103,9 @@ String _flr(double val) {
   return jsNumToString(jsFloor(val));
 }
 
-/// `commaify(s)`: separador de milhar a cada 3 caracteres, contados da
-/// direita (equivale ao laço do JS, que começa em `s.length % 3`).
-/// Interpolação é bem mais rápida que StringBuffer para poucos grupos.
+/// `commaify(s)`: thousands separator every 3 characters, counted from the
+/// right (equivalent to the JS loop, which starts at `s.length % 3`).
+/// Interpolation is much faster than StringBuffer for few groups.
 String _commaify(String s) {
   final n = s.length;
   if (n <= 3) return s;
@@ -136,7 +136,7 @@ String _strrev(String x) {
   return sb.toString();
 }
 
-/// `SSF_frac(x, D, mixed)`: aproximação por frações contínuas.
+/// `SSF_frac(x, D, mixed)`: continued-fraction approximation.
 List<double> _frac(double x, double dmax, bool mixed) {
   final sgn = x < 0 ? -1.0 : 1.0;
   var b = x * sgn;
@@ -210,8 +210,8 @@ class _Plan {
   _Plan(this.k);
 }
 
-/// Formato numérico (a string `fmt` que chega ao write_num) com planos
-/// preparados preguiçosamente para valores inteiros e fracionários.
+/// Number format (the `fmt` string that reaches write_num) with plans
+/// prepared lazily for integer and fractional values.
 class _NumFmt {
   final String fmt;
   _Plan? _flt;
@@ -253,7 +253,7 @@ final RegExp _reFixedI = RegExp(r'^([#0]+)\.([#0]+)$');
 final RegExp _reZz000 = RegExp(r'^00,000\.([#0]*0)$');
 final RegExp _reIntDefault = RegExp(r'\.[0#?]*$');
 
-/// Partes comuns do início de write_num_flt / write_num_int.
+/// Common leading parts of write_num_flt / write_num_int.
 _Plan? _buildCommonHead(String fmt) {
   final len = fmt.length;
   if (len > 0 && fmt.codeUnitAt(len - 1) == 44) {
@@ -351,7 +351,7 @@ _Plan _buildInt(String fmt) {
   return _buildTail(f2, false);
 }
 
-/// Ramos finais, comuns às duas versões (com as pequenas diferenças do JS).
+/// Final branches, shared by both versions (with the small JS differences).
 _Plan _buildTail(String fmt, bool flt) {
   if (_reCommaStrip.hasMatch(fmt)) {
     return _Plan(_K.rec)..sub = _numFmt(fmt.replaceFirst(_reCommaStripR, ''));
@@ -427,7 +427,7 @@ String _writeNum(_NumFmt nf, double val, bool isStr) {
   return _writeNumFlt(nf, val, isStr);
 }
 
-/// `write_num_pct` / `write_num_cm` (comuns às duas versões).
+/// `write_num_pct` / `write_num_cm` (shared by both versions).
 String _writeHead(_Plan p, double val) {
   switch (p.k) {
     case _K.cm:
@@ -440,7 +440,7 @@ String _writeHead(_Plan p, double val) {
   }
 }
 
-/// Substitui `\.(\d*)$` completando com zeros até [want] casas.
+/// Replaces `\.(\d*)$`, padding with zeros up to [want] decimal places.
 String _padDecimals(String o, int want) {
   final p = o.lastIndexOf('.');
   if (p < 0) return o;
@@ -659,7 +659,7 @@ bool _isOptMinusDigits(String o) {
   return true;
 }
 
-/// `write_num_int(type, fmt, val)` para inteiros de 32 bits.
+/// `write_num_int(type, fmt, val)` for 32-bit integers.
 String _writeNumInt(_NumFmt nf, int val) {
   final p = nf.int_;
   final aval = val.abs();
@@ -735,7 +735,7 @@ final RegExp _reMant = RegExp(r'^([+-]?)(\d*)\.(\d*)[Ee]');
 final RegExp _reE00 = RegExp(r'E\+00$');
 final RegExp _reE1digit = RegExp(r'e[+-]\d$');
 
-/// `write_num_exp` ([flt] = true) e `write_num_exp2` ([flt] = false).
+/// `write_num_exp` ([flt] = true) and `write_num_exp2` ([flt] = false).
 String _writeNumExp(String fmt, double val, bool isStr, bool flt) {
   String o;
   final idx = fmt.indexOf('E') - fmt.indexOf('.') - 1;

@@ -1,13 +1,13 @@
-/// Conversões de datas usadas no SheetJS (`bits/20_jsutils.js`).
+/// Date conversions used in SheetJS (`bits/20_jsutils.js`).
 ///
-/// Convenção deste port: um [DateTime] representa a hora "de parede" em UTC
-/// (crie sempre com `DateTime.utc`). No SheetJS, `datenum` usa a hora *local*
-/// do JS; aqui não existe fuso: o resultado é o mesmo que o SheetJS daria
-/// rodando com `TZ=UTC`. Se um [DateTime] local for passado, seus campos
-/// (ano, mês, dia, hora...) são lidos como se fossem UTC.
+/// Convention of this port: a [DateTime] represents UTC "wall-clock" time
+/// (always create it with `DateTime.utc`). In SheetJS, `datenum` uses JS
+/// *local* time; here there is no time zone: the result is the same SheetJS
+/// would give when running with `TZ=UTC`. If a local [DateTime] is passed, its
+/// fields (year, month, day, hour...) are read as if they were UTC.
 library;
 
-/// `Date.UTC(1899, 11, 30)`: época dos números de série do Excel.
+/// `Date.UTC(1899, 11, 30)`: epoch of Excel serial numbers.
 const int _dnthresh = -2209161600000;
 
 /// `Date.UTC(1899, 11, 31)`.
@@ -24,13 +24,13 @@ int _wallMs(DateTime d) => d.isUtc
             d.millisecond)
         .millisecondsSinceEpoch;
 
-/// Número de série do Excel para [d] (como `datenum` do SheetJS).
+/// Excel serial number for [d] (like SheetJS's `datenum`).
 ///
-/// No sistema 1900 reproduz o bug do Excel (29/02/1900 inexistente ocupa o
-/// número 60: datas anteriores recebem -1). Fiel ao SheetJS, o limite usado é
-/// `res < 60`, então 28/02/1900 vira 60 (e não 59 como no Excel); de
-/// 01/03/1900 em diante bate com o Excel. No sistema 1904 subtrai 1462 dias
-/// (`datenum1904 = datenum1900 - 1462`).
+/// In the 1900 system it reproduces the Excel bug (the nonexistent 1900-02-29
+/// occupies number 60, so earlier dates are offset by -1). Faithful to SheetJS,
+/// the bound used is `res < 60`, so 1900-02-28 becomes 60 (not 59 as in
+/// Excel); from 1900-03-01 onward it matches Excel. In the 1904 system it
+/// subtracts 1462 days (`datenum1904 = datenum1900 - 1462`).
 double datenum(DateTime d, {bool date1904 = false}) {
   final epoch = _wallMs(d);
   final res = (epoch - _dnthresh) / _msPerDay;
@@ -41,12 +41,12 @@ double datenum(DateTime d, {bool date1904 = false}) {
   return res < 60 ? res - 1 : res;
 }
 
-/// Inverso de [datenum] (como `numdate` do SheetJS), devolvendo UTC.
+/// Inverse of [datenum] (like SheetJS's `numdate`), returning UTC.
 ///
-/// Diferença inevitável: para `60 <= v < 61` (o 29/02/1900 fictício do
-/// Excel) o SheetJS devolve o próprio número, pois `Date` não representa essa
-/// data. Aqui devolvemos 01/03/1900 + a fração do dia (a mesma conta usada
-/// para `v < 60`). Com [date1904] usa-se `numdate(v + 1462)`.
+/// Unavoidable difference: for `60 <= v < 61` (Excel's fictitious 1900-02-29)
+/// SheetJS returns the number itself, since `Date` cannot represent that
+/// date. Here we return 1900-03-01 plus the day fraction (the same computation
+/// used for `v < 60`). With [date1904], `numdate(v + 1462)` is used.
 DateTime numdate(num v, {bool date1904 = false}) {
   var x = v.toDouble();
   if (date1904) x += 1462;
@@ -65,8 +65,8 @@ final RegExp _isoFull = RegExp(
     r'(?:T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?)?'
     r'(Z|[+-]\d{2}:\d{2})?$');
 
-/// `Date.UTC(y, mo, d, h, mi, s, ms)` com a regra do JS de que anos 0..99
-/// viram 1900..1999. Devolve `null` fora da faixa de `Date`.
+/// `Date.UTC(y, mo, d, h, mi, s, ms)` with the JS rule that years 0..99
+/// become 1900..1999. Returns `null` outside the range of `Date`.
 DateTime? _dateUtc(double y, double mo, double d,
     [double h = 0, double mi = 0, double s = 0, double ms = 0]) {
   if (y >= 0 && y <= 99) y += 1900;
@@ -85,16 +85,16 @@ DateTime? _dateUtc(double y, double mo, double d,
   return DateTime.fromMillisecondsSinceEpoch(t.truncate(), isUtc: true);
 }
 
-/// Como `parseDate` do SheetJS: interpreta [s] como data UTC.
+/// Like SheetJS's `parseDate`: parses [s] as a UTC date.
 ///
-/// * `HH:MM[:SS[.sss]]` → hora sobre 31/12/1899 (ou 01/01/1904 se [date1904]);
+/// * `HH:MM[:SS[.sss]]` → time on 1899-12-31 (or 1904-01-01 if [date1904]);
 /// * `YYYY-MM-DD`;
-/// * `YYYY-MM-DD(T| )HH:MM[:SS[.sss]]` (sem fuso);
-/// * demais casos: formato ISO do `Date` do JS (`YYYY`, `YYYY-MM`, com `Z` ou
-///   deslocamento `±HH:MM`; sem fuso = hora local, que aqui é UTC).
+/// * `YYYY-MM-DD(T| )HH:MM[:SS[.sss]]` (no time zone);
+/// * other cases: the ISO format of JS `Date` (`YYYY`, `YYYY-MM`, with `Z` or
+///   an `±HH:MM` offset; no time zone = local time, which here is UTC).
 ///
-/// Devolve `null` onde o JS devolveria `Invalid Date`. Os formatos "livres"
-/// que o V8 também aceita (ex.: `"Jan 5 2020"`) não são suportados.
+/// Returns `null` where JS would return `Invalid Date`. The "free-form"
+/// formats that V8 also accepts (e.g. `"Jan 5 2020"`) are not supported.
 DateTime? parseIsoDate(String s, {bool date1904 = false}) {
   var m = _pdre1.firstMatch(s);
   if (m != null) {
@@ -151,11 +151,11 @@ final RegExp _isodur = RegExp(
     r'P([0-9\.]+Y)?([0-9\.]+M)?([0-9\.]+D)?T([0-9\.]+H)?([0-9\.]+M)?([0-9\.]+S)?');
 final RegExp _leadInt = RegExp(r'^\s*[+-]?\d+');
 
-/// Como `parse_isodur` do SheetJS: duração ISO 8601 em segundos.
+/// Like SheetJS's `parse_isodur`: an ISO 8601 duration in seconds.
 ///
-/// Igual ao original, só a parte de tempo (`T...H...M...S`) é aceita e as
-/// frações são truncadas (`parseInt`). Onde o SheetJS lança exceção (texto que
-/// não é duração, ou campos `Y`, `M` de mês, `D`) devolve `null`.
+/// As in the original, only the time part (`T...H...M...S`) is accepted and
+/// fractions are truncated (`parseInt`). Where SheetJS throws (text that is
+/// not a duration, or `Y`, month `M` or `D` fields) it returns `null`.
 double? parseIsoDuration(String s) {
   final m = _isodur.firstMatch(s);
   if (m == null) return null;
