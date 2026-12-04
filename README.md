@@ -5,7 +5,7 @@
 A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (Community Edition) for reading and writing spreadsheets. It also includes an ODS editor that modifies a file in place instead of rebuilding it.
 
 - **Zero dependencies.** `pubspec.yaml` declares no packages. ZIP (inflate/deflate), CRC-32, the XML layer and number formatting (SSF) are implemented here.
-- **Runs on every Dart platform** (VM, AOT, Flutter and the web). Only `lib/io.dart` uses `dart:io`.
+- **Runs on every Dart platform** (VM, AOT, Flutter and the web). Only `lib/io.dart` uses `dart:io`; `lib/web.dart` (browser download and reading of a `File`) uses only `dart:js_interop`.
 - **Compatible with SheetJS.** Parsing is compared cell by cell against the original SheetJS: type, value, formatted text, formula, number format, hyperlink, comments, merges, `!ref` and `sheet_to_csv` output.
 
 ## Formats
@@ -22,7 +22,7 @@ A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (C
 ## Usage
 
 ```dart
-import 'package:sheetjs_dart/io.dart'; // readFile/writeFile; on the web use package:sheetjs_dart/sheetjs_dart.dart
+import 'package:sheetjs_dart/io.dart'; // readFile/writeFile on disk; in the browser use package:sheetjs_dart/web.dart
 
 void main() {
   final wb = readFile('workbook.ods');
@@ -49,7 +49,58 @@ void main() {
 }
 ```
 
-On the web (or anywhere without `dart:io`), use `XLSX.read(bytes)` and `XLSX.write(wb, WriteOptions(...))`, which take and return `Uint8List`.
+Anywhere, `XLSX.read(bytes)` and `XLSX.write(wb, WriteOptions(...))` take and return `Uint8List`; `BookType.xlsx.mimeType` gives the `Content-Type` for an HTTP response.
+
+### In the browser
+
+`package:sheetjs_dart/web.dart` adds what `XLSX.writeFile` and a file input do in SheetJS. It works with dart2js, DDC and dart2wasm, and the `blob` arguments take a `File` or `Blob` from `package:web`, from `dart:html` or any JS `Blob`.
+
+```dart
+import 'package:sheetjs_dart/web.dart';
+
+// download (format and MIME type from the extension)
+writeFile(XLSX.utils.bookNew(ws, 'Report'), 'report.xlsx');
+downloadBytes(odsDocument.save(), 'edited.ods');
+
+// the file chosen in an <input type="file"> (dart:html: input.files!.first)
+final wb = await readBlob(input.files!.item(0)!, const ReadOptions(cellDates: true));
+final rows = XLSX.utils.sheetToRows(wb.sheets[wb.sheetNames.first]);
+```
+
+### Coming from excel, excel_community, dart_excel or LiteXlsx
+
+The port reads the files these libraries write (checked by `test/generators_test.dart`), so a file exported by an old screen can still be imported by a new one. The usual calls translate as follows (rows and columns are 0-based in the port, 1-based in dart_excel):
+
+| excel / excel_community | sheetjs_dart |
+|---|---|
+| `Excel.decodeBytes(bytes)` | `XLSX.read(bytes, const ReadOptions(cellDates: true))` |
+| `excel.tables.values.first.rows` | `XLSX.utils.sheetToRows(wb.sheets[wb.sheetNames.first])`: `String`, `num`, `bool`, `DateTime` or `null`; `ws.cellAt(r, c)` gives the type (`t`), format (`z`) and formula (`f`) |
+| `Excel.createExcel()` and `rename(getDefaultSheet()!, name)` | `XLSX.utils.bookNew(ws, name)`; more sheets with `bookAppendSheet(wb, ws2, name2)` |
+| `TextCellValue`, `IntCellValue`, `DoubleCellValue`, `BoolCellValue`, `FormulaCellValue` | `Cell.string`, `Cell.number`, `Cell.boolean`, `Cell.formula`, or plain Dart values in `aoaToSheet` |
+| `DateCellValue` with `NumFormat.custom(formatCode: 'dd/mm/yyyy')` | `Cell.date(dt, z: 'dd/mm/yyyy')` |
+| `sheet.updateCell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: r), v, cellStyle: s)` | `ws.setCellAt(r, c, Cell.fromValue(v)..style = s)` |
+| `CellStyle(bold:, fontSize:, fontColorHex:, backgroundColorHex:, horizontalAlign:, verticalAlign:, leftBorder: …, numberFormat:)` | `CellStyle(font: CellFont(bold:, size:, color:), fill: CellFill.solid(color), alignment: CellAlignment(horizontal:, vertical:), border: CellBorder.all(BorderSide(BorderStyle.thin, color)), numFmt:)` |
+| `ExcelColor.fromHexString('#E9ECEF')` | `SheetColor('#E9ECEF')` |
+| `sheet.merge(start, end, customValue: v)` | `ws['A1'] = Cell.string(v); ws.merge('A1:D1')` |
+| `setColumnWidth(c, chars)`, `setRowHeight(r, points)` | `ws.setColumnWidth(c, chars)`, `ws.setRowHeight(r, points)` |
+| `excel.encode()` / `excel.save()` | `XLSX.write(wb)` |
+| `excel.save(fileName: name)` (browser download) | `writeFile(wb, name)` (`web.dart`) |
+
+| dart_excel | sheetjs_dart |
+|---|---|
+| `Workbook()`, `worksheets[0]`, `worksheets.addWithName(name)` | `XLSX.utils.bookNew(ws, name)`, `bookAppendSheet(wb, ws2, name2)` |
+| `getRangeByIndex(r, c).setText(s)` / `setNumber(n)` / `setDateTime(d)` | `ws.setCellAt(r - 1, c - 1, Cell.string(s))` / `Cell.number(n)` / `Cell.date(d)` |
+| `importList(values, r, c, false)` | `XLSX.utils.sheetAddAoa(ws, [values], origin: 'B3')` |
+| `cellStyle.bold = true`, `numberFormat = '#,##0.00'` | `ws.setStyle('A1:D1', const CellStyle(font: CellFont(bold: true)))`, `CellStyle(numFmt: '#,##0.00')` |
+| `getRangeByName('A1:D1').merge()` | `ws.merge('A1:D1')` |
+| `getRangeByIndex(…).autoFitColumns()` | `ws.autoFitColumns()` |
+| `saveAsStream()` | `XLSX.write(wb)` |
+
+| limitless_ui `LiteXlsx` | sheetjs_dart |
+|---|---|
+| `LiteXlsx.create({'sheets': [{'name': name, 'data': rows}]})` | `XLSX.write(XLSX.utils.bookNew(XLSX.utils.aoaToSheet(rows), name))` |
+
+A sheet name built from user data (a report title, say) can be made valid with `XLSX.utils.sanitizeSheetName(title)`: Excel rejects `\ / ? * [ ] :` and names longer than 31 characters.
 
 ### Editing an ODS file and keeping everything else intact
 
@@ -164,7 +215,7 @@ dart run sheetjs_dart:sheetjs input.xlsx output.json        # sheet_to_json
 | `XLSX.read(data, opts)` | `XLSX.read(bytesOrString, ReadOptions(...))` |
 | `XLSX.readFile(path)` | `readFile(path)` (`io.dart`) |
 | `XLSX.write(wb, {bookType, type:'buffer'})` | `XLSX.write(wb, WriteOptions(bookType: BookType.ods))` → `Uint8List` |
-| `XLSX.writeFile(wb, path)` | `writeFile(wb, path)` (`io.dart`) |
+| `XLSX.writeFile(wb, path)` | `writeFile(wb, path)` (`io.dart` writes the file, `web.dart` downloads it) |
 | `wb.SheetNames` / `wb.Sheets[n]` | `wb.sheetNames` / `wb.sheets[n]` |
 | `wb.Workbook.Names` / `.Sheets[i].Hidden` | `wb.workbook.names` / `wb.workbook.sheets[i].hidden` |
 | `ws['!ref']`, `ws['!merges']`, `ws['!cols']`, `ws['!rows']` | `ws.refString` / `ws.ref`, `ws.merges`, `ws.cols`, `ws.rows` |
@@ -244,6 +295,7 @@ dart run test/compat_test.dart     # parsing identical to SheetJS (references in
 dart run test/ods_edit_test.dart   # ODS editing
 dart run test/utils_test.dart      # utils and round trips through every format
 dart run test/xlsx_features_test.dart  # XLSX styles, view, validation, conditional formatting, images, tables...
+dart run test/generators_test.dart # files written by excel, excel_community, dart_excel and LiteXlsx
 dart run test/ssf_test.dart        # number formatting against the SheetJS SSF
 dart run test/zip_test.dart        # inflate/deflate/zip
 ```
@@ -260,7 +312,14 @@ curl -sSfLO https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz && tar xzf xlsx-
 SHEETJS_LIB=$PWD/package/dist/xlsx.full.min.js sh tool/gen_fixtures.sh
 ```
 
-With `SHEETJS_LIB` set, `utils_test` also checks that SheetJS reads the XLSX, ODS and FODS files written by the port. `tool/web_smoke.dart` runs the essentials compiled with dart2js on Node.
+- `test/fixtures/generators/` holds small XLSX files written by other Dart libraries, with the same fictitious content; its README says how they were made.
+
+With `SHEETJS_LIB` set, `utils_test` also checks that SheetJS reads the XLSX, ODS and FODS files written by the port. `tool/web_smoke.dart` runs the essentials compiled with dart2js on Node, including `web.dart` (download and `readBlob`), with the stand-in `document` of `tool/web_smoke_node.js`:
+
+```sh
+dart compile js -O2 -o build/web_smoke.js tool/web_smoke.dart
+node tool/web_smoke_node.js build/web_smoke.js
+```
 
 ### CI
 

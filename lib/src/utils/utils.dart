@@ -104,6 +104,26 @@ class SheetUtils {
     if (name.toLowerCase() == 'history') throw ArgumentError('Reserved sheet name: $name');
   }
 
+  /// [name] turned into a valid sheet name (one that [checkSheetName]
+  /// accepts), for names that come from user data such as a report title:
+  /// each of `\ / ? * [ ] :` becomes [replacement], spaces and apostrophes
+  /// at the ends are dropped, the name is cut at 31 characters, and an empty
+  /// or reserved result becomes [fallback].
+  ///
+  /// A name already in the workbook is not changed here: pass `roll: true` to
+  /// [bookAppendSheet] for that.
+  String sanitizeSheetName(String name, {String replacement = ' ', String fallback = 'Sheet1'}) {
+    var s = name.replaceAll(RegExp(r'[\\/?*\[\]:]'), replacement);
+    s = s.replaceAll(RegExp(r"^[\s']+|[\s']+$"), '');
+    if (s.length > 31) {
+      // do not split a surrogate pair
+      final cut = s.codeUnitAt(30) >= 0xD800 && s.codeUnitAt(30) <= 0xDBFF ? 30 : 31;
+      s = s.substring(0, cut).replaceAll(RegExp(r"[\s']+$"), '');
+    }
+    if (s.isEmpty || s.toLowerCase() == 'history') return fallback;
+    return s;
+  }
+
   /// Sheet visibility (`book_set_sheet_visibility`):
   /// 0 visible, 1 hidden, 2 "very hidden".
   void bookSetSheetVisibility(WorkBook wb, Object sheet, int visibility) {

@@ -20,12 +20,6 @@ void writeFile(WorkBook wb, String path, [WriteOptions? opts]) {
   File(path).writeAsBytesSync(XLSX.write(wb, opts));
 }
 
-/// Format from the extension (`.xlsx`, `.ods`, `.fods`, `.csv`, `.txt`, `.html`).
-BookType bookTypeFromPath(String path) {
-  final dot = path.lastIndexOf('.');
-  return dot < 0 ? BookType.xlsx : BookType.parse(path.substring(dot + 1));
-}
-
 /// Opens an ODS file for editing.
 OdsDocument openOds(String path) => OdsDocument.open(File(path).readAsBytesSync());
 

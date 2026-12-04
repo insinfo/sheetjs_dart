@@ -1,16 +1,29 @@
 // Smoke test without dart:io, to compile for the web (dart2js) and run on
 // Node: confirms that ZIP, XML, SSF and the editor work with JavaScript
-// numbers.
+// numbers, and that the browser helpers of `web.dart` download and read
+// blobs (tool/web_smoke_node.js stands in for `document`).
 //
 //   dart compile js -O2 -o build/web_smoke.js tool/web_smoke.dart
-//   node -e "globalThis.self=globalThis;require('./build/web_smoke.js')"
-import 'package:sheetjs_dart/sheetjs_dart.dart';
+//   node tool/web_smoke_node.js build/web_smoke.js
+import 'dart:js_interop';
+
+import 'package:sheetjs_dart/web.dart';
+
+/// Downloads recorded by the fake `document` of tool/web_smoke_node.js.
+@JS('__downloads')
+external JSArray<_Download> get _downloads;
+
+extension type _Download._(JSObject _) implements JSObject {
+  external String get name;
+  external String get type;
+  external JSObject get blob;
+}
 
 void _check(bool ok, String what) {
   if (!ok) throw StateError('failed: $what');
 }
 
-void main() {
+Future<void> main() async {
   const u = SheetUtils();
   final ws = u.aoaToSheet([
     ['Nome', 'Valor', 'Data', 'Ativo'],
@@ -51,6 +64,30 @@ void main() {
   final s2 = XLSX.read(doc.save()).sheets['Planilha']!;
   _check(s2['A3']!.v == 'Editado', 'OdsDocument: edit');
   _check(s2['B1000000']!.v == 7, 'OdsDocument: distant row');
+
+  // web.dart: writeFile downloads, readBlob reads the downloaded blob back
+  writeFile(wb, 'relatorio.xlsx');
+  downloadBytes(XLSX.write(wb, const WriteOptions(bookType: BookType.ods)), 'copia.ods',
+      revokeAfter: Duration.zero);
+  writeFile(wb, 'dados.csv');
+  final downloads = _downloads.toDart;
+  _check(downloads.length == 3, 'web: downloads (${downloads.length})');
+  _check(downloads[0].name == 'relatorio.xlsx' && downloads[0].type == BookType.xlsx.mimeType, 'web: xlsx name and type');
+  _check(downloads[1].type == BookType.ods.mimeType && downloads[2].type == 'text/csv', 'web: ods and csv types');
+  for (final d in downloads) {
+    final back = await readBlob(d.blob);
+    _check(back.sheets[back.sheetNames.first]!['A2']!.v == 'Ação', 'web: readBlob ${d.name}');
+  }
+  final ods = await openOdsBlob(downloads[1].blob);
+  _check(ods.sheet(0)!.getValue('B2') == 1234.5, 'web: openOdsBlob');
+  _check((await readBlobBytes(downloads[2].blob)).length > 10, 'web: readBlobBytes');
+  var rejected = false;
+  try {
+    await readBlob('not a blob');
+  } on ArgumentError {
+    rejected = true;
+  }
+  _check(rejected, 'web: readBlob rejects a Dart object');
 
   print('web_smoke: ok');
 }

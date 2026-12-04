@@ -67,6 +67,8 @@ jobs:
         run: dart run test/utils_test.dart
       - name: XLSX styles and sheet features
         run: dart run test/xlsx_features_test.dart
+      - name: Files from other Dart libraries
+        run: dart run test/generators_test.dart
       - name: SSF
         run: dart run test/ssf_test.dart
       - name: ZIP
@@ -75,7 +77,7 @@ jobs:
       - name: Web (dart2js on Node)
         run: |
           dart compile js -O2 -o build/web_smoke.js tool/web_smoke.dart
-          node -e "globalThis.self=globalThis;require(require('path').resolve('build/web_smoke.js'))"
+          node tool/web_smoke_node.js build/web_smoke.js
 
       - name: CLI and example (AOT)
         run: |

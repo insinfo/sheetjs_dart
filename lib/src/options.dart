@@ -110,6 +110,29 @@ enum BookType {
 
   /// Single-sheet formats (they use [WriteOptions.sheet]).
   bool get singleSheet => this == csv || this == txt || this == html;
+
+  /// MIME type of the format, for an HTTP `Content-Type` or a browser
+  /// download.
+  String get mimeType => switch (this) {
+        xlsx => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        xlsm => 'application/vnd.ms-excel.sheet.macroEnabled.12',
+        ods => 'application/vnd.oasis.opendocument.spreadsheet',
+        fods => 'application/vnd.oasis.opendocument.spreadsheet-flat-xml',
+        csv => 'text/csv',
+        txt => 'text/plain',
+        html => 'text/html',
+      };
+
+  /// File extension of the format, without the dot.
+  String get extension => name;
+}
+
+/// Format from the extension of [path] (`.xlsx`, `.xlsm`, `.ods`, `.fods`,
+/// `.csv`, `.txt`, `.tsv`, `.html`, `.htm`); `xlsx` when there is none.
+BookType bookTypeFromPath(String path) {
+  final slash = path.lastIndexOf('/') > path.lastIndexOf(r'\') ? path.lastIndexOf('/') : path.lastIndexOf(r'\');
+  final dot = path.lastIndexOf('.');
+  return dot <= slash ? BookType.xlsx : BookType.parse(path.substring(dot + 1));
 }
 
 /// Options for [XLSX.write] (SheetJS `WritingOptions`).
