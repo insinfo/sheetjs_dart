@@ -210,6 +210,20 @@ class XmlScanner {
 
   /// Value (already decoded) of the attribute with qualified name [qname].
   String? attr(String qname) {
+    final start = attrStart(qname);
+    return start < 0 ? null : unescapeXml(src, start, _valueEnd);
+  }
+
+  int _valueEnd = 0;
+
+  /// End of the value found by the last successful [attrStart].
+  int get attrValueEnd => _valueEnd;
+
+  /// Position in [src] where the raw (not decoded) value of the attribute
+  /// [qname] starts, or -1 when the tag does not have it; the value ends at
+  /// [attrValueEnd]. Lets hot loops read short values (cell references,
+  /// numbers) without allocating.
+  int attrStart(String qname) {
     final s = src;
     var i = nameEnd;
     final e = _attrEnd;
@@ -236,13 +250,21 @@ class XmlScanner {
         if (c == 34 || c == 39) break;
         i++;
       }
-      if (i >= e) return null;
-      final q = s.indexOf(String.fromCharCode(c), i + 1);
-      if (q < 0) return null;
-      if (ne - ns == qn && s.startsWith(qname, ns)) return unescapeXml(s, i + 1, q);
+      if (i >= e) return -1;
+      final quote = c;
+      var q = i + 1;
+      final n = s.length;
+      while (q < n && s.codeUnitAt(q) != quote) {
+        q++;
+      }
+      if (q >= n) return -1;
+      if (ne - ns == qn && s.startsWith(qname, ns)) {
+        _valueEnd = q;
+        return i + 1;
+      }
       i = q + 1;
     }
-    return null;
+    return -1;
   }
 
   /// Value of the first attribute whose local name is [local], with any prefix.
@@ -276,8 +298,12 @@ class XmlScanner {
         i++;
       }
       if (i >= e) return null;
-      final q = s.indexOf(String.fromCharCode(c), i + 1);
-      if (q < 0) return null;
+      final quote = c;
+      var q = i + 1;
+      while (q < s.length && s.codeUnitAt(q) != quote) {
+        q++;
+      }
+      if (q >= s.length) return null;
       if (ne - ls == ln && s.startsWith(local, ls) && !(ls == ns + 6 && s.startsWith('xmlns:', ns))) {
         return unescapeXml(s, i + 1, q);
       }

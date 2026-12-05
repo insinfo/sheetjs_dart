@@ -415,6 +415,81 @@ void main() async {
     });
   });
 
+  group('reading and writing details', () {
+    final texts = [
+      'plain', 'a&b<c>d"e\'f', '_x0041_', '_x1234_x5678_', '__x0041_', '_x004', 'ctl\u0001\u001Fx', 'tab\tnl\n',
+      ' lead', 'trail ', 'two  spaces', 'emoji 😀', 'ação ü 中文', 'x' * 5000,
+    ];
+
+    test('text survives the byte writer (inline and shared strings)', () {
+      for (final sst in [false, true]) {
+        final ws = XLSX.utils.aoaToSheet([texts, ['lone \uD800 x']]);
+        final back = XLSX.read(XLSX.write(XLSX.utils.bookNew(ws, 'S'), WriteOptions(bookSST: sst))).sheets['S']!;
+        for (var c = 0; c < texts.length; c++) {
+          expect(back.cellAt(0, c)!.v, texts[c]);
+        }
+        expect(back['A2']!.v, 'lone � x'); // as utf8.encode
+      }
+    });
+
+    test('sheetRows keeps what follows the rows, and cuts the range as SheetJS', () {
+      final ws = XLSX.utils.aoaToSheet([
+        for (var r = 0; r < 8; r++) [for (var c = 0; c < 4; c++) r * 10 + c]
+      ]);
+      ws['F7'] = Cell.string('link')..l = Hyperlink('https://example.com');
+      ws['A8']!.c = [CellComment('late')];
+      ws['B1']!.c = [CellComment('early')];
+      ws.merge('A10:C10');
+      ws.autofilter = decodeRange('A1:D8');
+      ws.updateRef();
+      final bytes = XLSX.write(XLSX.utils.bookNew(ws, 'S'));
+      final s = XLSX.read(bytes, const ReadOptions(sheetRows: 3)).sheets['S']!;
+      expect(s.refString, 'A1:D3'); // cut at sheetRows and at the cells read
+      expect(encodeRange(s.fullref!), 'A1:F8');
+      expect(s.merges.map(encodeRange).toList(), ['A10:C10']);
+      expect(encodeRange(s.autofilter!), 'A1:D8');
+      expect(s['F7']!.l!.target, 'https://example.com'); // stub with the link, outside the range
+      expect(s['A8'], null); // comment beyond sheetRows is ignored
+      expect(s['B1']!.c!.single.t, 'early');
+      expect(s['D4'], null);
+    });
+
+    test('a single-cell dimension is ignored, as in SheetJS', () {
+      final wb = XLSX.read(File('test/fixtures/generators/excel_4_0_6.xlsx').readAsBytesSync());
+      expect(wb.sheets['Segunda']!.refString, 'B2'); // the file says <dimension ref="A1"/>
+      expect(XLSX.utils.sheetToRows(wb.sheets['Segunda']), [
+        ['outra aba']
+      ]);
+      final empty = XLSX.read(XLSX.write(XLSX.utils.bookNew(WorkSheet(), 'E'))).sheets['E']!;
+      expect(empty.ref, null);
+    });
+
+    test('a dimension smaller than the cells is widened (SheetJS cuts the data)', () {
+      final ws = XLSX.utils.aoaToSheet([
+        ['a', 'b'],
+        ['c', 'd']
+      ]);
+      final bytes = XLSX.write(XLSX.utils.bookNew(ws, 'S'));
+      final z = ZipArchive.decode(bytes);
+      final w = ZipWriter();
+      for (final e in z.entries) {
+        final text = e.name.endsWith('sheet1.xml') ? e.text.replaceFirst('<dimension ref="A1:B2"/>', '<dimension ref="A1:A1"/>') : null;
+        if (text != null) {
+          w.addString(e.name, text);
+        } else {
+          w.addFile(e.name, e.content);
+        }
+      }
+      expect(XLSX.read(w.finish()).sheets['S']!.refString, 'A1:B2');
+    });
+
+    test('a formula without a cached value is kept (SheetJS drops the cell)', () {
+      final ws = XLSX.read(File('test/fixtures/generators/excel_4_0_6.xlsx').readAsBytesSync()).sheets['Dados']!;
+      expect(ws['H4']!.f, 'C4*2');
+      expect(ws['H4']!.t, CellType.z);
+    });
+  });
+
   group('performance', () {
     test('100k styled cells', () {
       final ws = WorkSheet();

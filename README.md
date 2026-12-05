@@ -84,6 +84,7 @@ The port reads the files these libraries write (checked by `test/generators_test
 | `sheet.merge(start, end, customValue: v)` | `ws['A1'] = Cell.string(v); ws.merge('A1:D1')` |
 | `setColumnWidth(c, chars)`, `setRowHeight(r, points)` | `ws.setColumnWidth(c, chars)`, `ws.setRowHeight(r, points)` |
 | `excel.encode()` / `excel.save()` | `XLSX.write(wb)` |
+| `sheet.appendRow(values)` | `XLSX.utils.sheetAddAoa(ws, [values], origin: -1)` |
 | `excel.save(fileName: name)` (browser download) | `writeFile(wb, name)` (`web.dart`) |
 
 | dart_excel | sheetjs_dart |
@@ -249,7 +250,10 @@ The port reproduces the original's behavior, with the following deliberate excep
 5. **ODS cell with `office:string-value` and no `text:p`.** The port keeps it as a text cell instead of turning it into a stub.
 6. **Merged empty cells in ODS.** LibreOffice writes the anchor as a self-closing element (`<table:table-cell table:number-columns-spanned="3" …/>`). SheetJS ignores that merge; the port reads it.
 7. **ODS array formulas.** SheetJS does not reset its list of array ranges between sheets, so a cell without a formula at the same position in a later sheet inherits the `F` range. The port resets the list for every sheet.
-8. **Date and time helpers.**
+8. **XLSX dimension smaller than the cells.** When `<dimension ref>` is a range that does not cover every cell read, the port widens `ref` to include them; SheetJS keeps the declared range, so `sheet_to_json` misses the cells outside it. (A single-cell dimension such as the `ref="A1"` that the `excel` package always writes is ignored by both, and the range comes from the cells.)
+9. **XLSX formula without a cached value** (`<c><f>A1*2</f></c>`, as written by the `excel` and `dart_excel` packages). The port keeps the cell with its formula (`t: 'z'`); SheetJS drops the cell unless `sheetStubs` is set.
+10. **Writing text that contains `_xHHHH_`.** The port writes `_x005F_` before each such sequence (as Excel does), so the text reads back unchanged in Excel, SheetJS and the port; SheetJS writes it verbatim, and `_x0041_` reads back as `A`.
+11. **Date and time helpers.**
    - `numdate(v)` with `60 <= v < 61` (the fictitious 1900-02-29) returns 1900-03-01 plus the fraction. JavaScript returns the number itself, but in Dart the return type must be `DateTime`.
    - `parseIsoDuration` returns `null` where JavaScript throws.
    - `parseIsoDate` accepts only the SheetJS patterns and ISO 8601 with `Z` or `±HH:MM`. It does not accept the free-form strings that V8's `Date.parse` understands.
@@ -267,8 +271,8 @@ Sample `test/fixtures/amostra.ods` (synthetic data, see below): 0.8 MB compresse
 | Operation | sheetjs_dart (AOT) | SheetJS 0.20.3 (Node 22) |
 |---|---:|---:|
 | read ODS | 581 ms | 2251 ms |
-| write XLSX | 166 ms | 219 ms |
-| read XLSX | 182 ms | 471 ms |
+| write XLSX | 119 ms | 219 ms |
+| read XLSX | 155 ms | 471 ms |
 | write ODS | 296 ms | 397 ms |
 | read the written ODS | 428 ms | 1946 ms |
 | `sheetToJson` (5 sheets) | 19 ms | 60 ms |
@@ -278,11 +282,23 @@ Sample `test/fixtures/amostra.ods` (synthetic data, see below): 0.8 MB compresse
 
 JIT (`dart run`) timings are similar. To reproduce: `dart run tool/bench.dart`, or `dart compile exe tool/bench.dart`.
 
+Compared with other Dart XLSX libraries (AOT, best of 3, same machine). Reading: two real 2.3 MB workbooks with about 90,000 rows (17–19 MB of sheet XML), first sheet into rows. Writing: a styled report with 14 columns (title, colored header, dates with `dd/mm/yyyy`, frozen header, autofilter):
+
+| Operation | sheetjs_dart | table_parser 1.0 / spreadsheet_decoder | dart_excel | excel 4.0.6 |
+|---|---:|---:|---:|---:|
+| read 90,000 rows | 0.5 s, 220–280 MB | 2.3–2.8 s, 600–660 MB | n/a | 5.2–6.4 s, 670–780 MB |
+| write 16,000 rows | 0.3 s | n/a | 1.7 s | 4.2 s |
+| write 16,000 rows with column auto-fit | 0.3 s | n/a | 5.1 s | n/a |
+| write 90,000 rows | 2.2 s, 480 MB | n/a | 10 s, 2.2 GB | 23 s, 2.9 GB |
+
+Compiled to JavaScript (dart2js, Node 22) the port reads the first workbook in about 0.7 s, 1.7 times the AOT time.
+
 What makes it fast:
 - single-pass XML scanning, with no DOM and no RegExp;
 - a dense cell model;
 - repeated rows kept compact;
 - table-driven inflate;
+- worksheet rows written straight to UTF-8 bytes, escaping in the same pass;
 - raw copying of unchanged ZIP entries;
 - a cache of compiled number formats.
 

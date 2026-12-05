@@ -2,6 +2,7 @@
 /// `72_wbxml.js`, `47_styxml.js`, `57_cmntxml.js`, `55_vml.js` and `86_writezip.js`.
 library;
 
+import 'dart:convert' show utf8;
 import 'dart:typed_data';
 
 import '../model/address.dart';
@@ -14,6 +15,7 @@ import '../options.dart';
 import '../ssf/dates.dart';
 import '../ssf/ssf.dart';
 import '../utils/utils.dart' show jsNumberToString;
+import '../xml/byte_writer.dart';
 import '../xml/escape.dart';
 import '../zip/zip.dart';
 import 'props.dart';
@@ -36,7 +38,8 @@ String _escapeOoxml(String s) {
     }
   }
   if (needs || s.contains('_x')) {
-    s = s.replaceAllMapped(RegExp(r'_x([0-9A-Fa-f]{4})_'), (m) => '_x005F_x${m.group(1)}_');
+    // every `_` that starts `_xHHHH_`, overlapping ones included
+    s = s.replaceAll(RegExp(r'_(?=x[0-9A-Fa-f]{4}_)'), '_x005F_');
     final b = StringBuffer();
     for (var i = 0; i < s.length; i++) {
       final c = s.codeUnitAt(i);
@@ -74,7 +77,8 @@ class _Rels {
 }
 
 class _SheetOut {
-  final String xml;
+  /// The worksheet part, already UTF-8.
+  final Uint8List xml;
   final String? rels, comments, vml, drawing, drawingRels;
   final List<String> tables;
   _SheetOut(this.xml, this.rels, this.comments, this.vml, this.drawing, this.drawingRels, this.tables);
@@ -181,7 +185,7 @@ class _XlsxWriter {
     var tableNo = 0;
     for (var i = 0; i < out.length; i++) {
       final o = out[i];
-      add('xl/worksheets/sheet${i + 1}.xml', o.xml);
+      z.addFile('xl/worksheets/sheet${i + 1}.xml', o.xml, compress: compress, level: level);
       if (o.rels != null) add('xl/worksheets/_rels/sheet${i + 1}.xml.rels', o.rels!);
       if (o.comments != null) add('xl/comments${i + 1}.xml', o.comments!);
       if (o.vml != null) add('xl/drawings/vmlDrawing${i + 1}.vml', o.vml!);
@@ -200,7 +204,7 @@ class _XlsxWriter {
     }
     add('xl/theme/theme1.xml', _themeXml);
     add('xl/styles.xml', styles.xml(_xmlHeader, _nsMain));
-    if (sst.isNotEmpty) add('xl/sharedStrings.xml', _sstXml());
+    if (sst.isNotEmpty) z.addFile('xl/sharedStrings.xml', _sstXml(), compress: compress, level: level);
     return z.finish();
   }
 
@@ -304,6 +308,19 @@ class _XlsxWriter {
       b.write('</cols>');
     }
     b.write('<sheetData>');
+    // The rows go straight to UTF-8 bytes: on a large sheet, building one
+    // string and encoding it afterwards costs more than the rest of the write.
+    final head = b.toString();
+    b.clear();
+    final body = XmlByteWriter(ws.data.length * 64 + 1024);
+    final colNames = <String>[];
+    String colName(int c) {
+      while (colNames.length <= c) {
+        colNames.add(encodeCol(colNames.length));
+      }
+      return colNames[c];
+    }
+
     final rels = _Rels();
     final hyperlinks = StringBuffer();
     final commentCells = <(int, int, Cell)>[];
@@ -318,18 +335,20 @@ class _XlsxWriter {
         final ri = rows != null && r < rows.length ? rows[r] : null;
         final hasCells = data != null && data.any((c) => c != null);
         if (!hasCells && ri == null) continue;
-        b.write('<row r="${r + 1}"');
+        body.raw('<row r="');
+        body.integer(r + 1);
+        body.raw('"');
         if (ri != null) {
           final hpt = ri.hpt ?? (ri.hpx != null ? ri.hpx! * 72 / 96 : null);
-          if (hpt != null) b.write(' ht="${_fmtNum(hpt)}" customHeight="1"');
-          if (ri.hidden) b.write(' hidden="1"');
-          if (ri.level != null && ri.level! > 0) b.write(' outlineLevel="${ri.level}"');
+          if (hpt != null) body.raw(' ht="${_fmtNum(hpt)}" customHeight="1"');
+          if (ri.hidden) body.raw(' hidden="1"');
+          if (ri.level != null && ri.level! > 0) body.raw(' outlineLevel="${ri.level}"');
         }
         if (!hasCells) {
-          b.write('/>');
+          body.raw('/>');
           continue;
         }
-        b.write('>');
+        body.raw('>');
         for (var c = 0; c < data.length; c++) {
           final cell = data[c];
           if (cell == null) continue;
@@ -345,9 +364,9 @@ class _XlsxWriter {
             if (cell.l!.tooltip != null) hyperlinks.write(' tooltip="${escapeXmlAttr(cell.l!.tooltip!)}"');
             hyperlinks.write('/>');
           }
-          _writeCell(b, cell, r, c, date1904);
+          _writeCell(body, cell, r, c, colName(c), date1904);
         }
-        b.write('</row>');
+        body.raw('</row>');
       }
     }
     b.write('</sheetData>');
@@ -415,7 +434,13 @@ class _XlsxWriter {
       b.write('<tableParts count="${ws.tables.length}">$parts</tableParts>');
     }
     b.write('</worksheet>');
-    return _SheetOut(b.toString(), rels.isEmpty ? null : rels.xml(), commentsXml, vml, drawing, drawingRels, tables);
+    final tail = utf8.encode(b.toString());
+    final headBytes = utf8.encode(head);
+    final xml = Uint8List(headBytes.length + body.length + tail.length)
+      ..setRange(0, headBytes.length, headBytes)
+      ..setRange(headBytes.length, headBytes.length + body.length, body.bytes)
+      ..setRange(headBytes.length + body.length, headBytes.length + body.length + tail.length, tail);
+    return _SheetOut(xml, rels.isEmpty ? null : rels.xml(), commentsXml, vml, drawing, drawingRels, tables);
   }
 
   void _writeView(StringBuffer b, SheetView? v, bool selected) {
@@ -639,8 +664,7 @@ class _XlsxWriter {
         'showColumnStripes="${t.showColumnStripes ? 1 : 0}"/></table>';
   }
 
-  void _writeCell(StringBuffer b, Cell cell, int r, int c, bool date1904) {
-    final a1 = encodeCellRC(r, c);
+  void _writeCell(XmlByteWriter b, Cell cell, int r, int c, String col, bool date1904) {
     Object? v = cell.v;
     var t = cell.t;
     var z = cell.z;
@@ -654,12 +678,19 @@ class _XlsxWriter {
       }
     }
     final s = styles.xf(z, style);
+    b.raw('<c r="');
+    b.raw(col);
+    b.integer(r + 1);
+    b.raw('"');
+    if (s > 0) {
+      b.raw(' s="');
+      b.integer(s);
+      b.raw('"');
+    }
     if (t == CellType.z && cell.f == null && cell.F == null) {
-      b.write('<c r="$a1"${s > 0 ? ' s="$s"' : ''}/>');
+      b.raw('/>');
       return;
     }
-    b.write('<c r="$a1"');
-    if (s > 0) b.write(' s="$s"');
     String? vstr;
     String? inline;
     switch (t) {
@@ -668,51 +699,55 @@ class _XlsxWriter {
           if (v.isFinite) {
             vstr = jsNumberToString(v);
           } else {
-            b.write(' t="e"');
+            b.raw(' t="e"');
             vstr = v.isNaN ? '#NUM!' : '#DIV/0!';
           }
         }
       case CellType.b:
-        b.write(' t="b"');
+        b.raw(' t="b"');
         vstr = v == true ? '1' : '0';
       case CellType.e:
-        b.write(' t="e"');
+        b.raw(' t="e"');
         vstr = cell.w ?? errorCodes[v] ?? '#N/A';
       case CellType.s:
         final str = v?.toString() ?? '';
         if (cell.f != null) {
-          b.write(' t="str"');
+          b.raw(' t="str"');
           vstr = str;
         } else if (opts.bookSST) {
-          b.write(' t="s"');
-          vstr = '${_sst(str)}';
+          b.raw(' t="s"><v>');
+          b.integer(_sst(str));
+          b.raw('</v></c>');
+          return;
         } else {
-          b.write(' t="inlineStr"');
+          b.raw(' t="inlineStr"');
           inline = str;
         }
       case CellType.d:
-        b.write(' t="d"');
+        b.raw(' t="d"');
         vstr = v is DateTime ? v.toIso8601String().replaceFirst(RegExp(r'Z$'), '') : '$v';
       case CellType.z:
         break;
     }
-    b.write('>');
+    b.raw('>');
     if (cell.f != null || cell.F != null) {
       final ref = cell.F;
-      if (ref != null && cell.f != null && ref.startsWith(a1)) {
-        b.write('<f t="array" ref="${escapeXmlAttr(ref)}">${_escapeOoxml(cell.f!)}</f>');
+      if (ref != null && cell.f != null && ref.startsWith(encodeCellRC(r, c))) {
+        b.raw('<f t="array" ref="${escapeXmlAttr(ref)}">${_escapeOoxml(cell.f!)}</f>');
       } else if (cell.f != null && ref == null) {
-        b.write('<f>${_escapeOoxml(cell.f!)}</f>');
+        b.raw('<f>${_escapeOoxml(cell.f!)}</f>');
       }
     }
     if (inline != null) {
-      b.write(_needsSpacePreserve(inline)
-          ? '<is><t xml:space="preserve">${_escapeOoxml(inline)}</t></is>'
-          : '<is><t>${_escapeOoxml(inline)}</t></is>');
+      b.raw(_needsSpacePreserve(inline) ? '<is><t xml:space="preserve">' : '<is><t>');
+      b.ooxmlText(inline);
+      b.raw('</t></is>');
     } else if (vstr != null) {
-      b.write('<v>${_escapeOoxml(vstr)}</v>');
+      b.raw('<v>');
+      b.ooxmlText(vstr);
+      b.raw('</v>');
     }
-    b.write('</c>');
+    b.raw('</c>');
   }
 
   String _commentsXml(List<(int, int, Cell)> cells) {
@@ -761,15 +796,16 @@ class _XlsxWriter {
     return b.toString();
   }
 
-  String _sstXml() {
-    final b = StringBuffer('$_xmlHeader<sst xmlns="$_nsMain" count="$sstCount" uniqueCount="${sst.length}">');
+  Uint8List _sstXml() {
+    final b = XmlByteWriter(sst.length * 32 + 1024)
+      ..raw('$_xmlHeader<sst xmlns="$_nsMain" count="$sstCount" uniqueCount="${sst.length}">');
     for (final s in sst) {
-      b.write(_needsSpacePreserve(s)
-          ? '<si><t xml:space="preserve">${_escapeOoxml(s)}</t></si>'
-          : '<si><t>${_escapeOoxml(s)}</t></si>');
+      b.raw(_needsSpacePreserve(s) ? '<si><t xml:space="preserve">' : '<si><t>');
+      b.ooxmlText(s);
+      b.raw('</t></si>');
     }
-    b.write('</sst>');
-    return b.toString();
+    b.raw('</sst>');
+    return b.bytes;
   }
 }
 

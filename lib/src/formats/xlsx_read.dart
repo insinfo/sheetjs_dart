@@ -72,7 +72,7 @@ String _unescapeOoxml(String s) {
 /// Text of an `<si>`/`<is>`/`<text>`: concatenates the `<t>` elements, without
 /// the phonetic runs (`<rPh>`). The scanner must be right after the opening tag.
 String _readRichText(XmlScanner sc, String endLocal) {
-  final b = StringBuffer();
+  StringBuffer? b;
   var inPh = false;
   var tFrom = -1;
   var single = true;
@@ -88,10 +88,10 @@ String _readRichText(XmlScanner sc, String endLocal) {
           only = t;
         } else {
           if (single) {
-            b.write(only);
+            b = StringBuffer(only ?? '');
             single = false;
           }
-          b.write(t);
+          b!.write(t);
         }
         tFrom = -1;
       }
@@ -102,7 +102,7 @@ String _readRichText(XmlScanner sc, String endLocal) {
       break;
     }
   }
-  return _unescapeOoxml(single ? (only ?? '') : b.toString());
+  return _unescapeOoxml(single ? (only ?? '') : b!.toString());
 }
 
 List<String> _parseSst(String xml) {
@@ -262,9 +262,10 @@ WorkBook parseXlsx(ZipArchive zip, ReadOptions opts) {
       wb.sheets[name] = WorkSheet();
       continue;
     }
-    final ws = _parseSheet(entry.text, sst, styles, fmtOf, opts, date1904);
+    final links = <_Link>[];
+    final ws = _parseSheet(entry.text, sst, styles, fmtOf, opts, date1904, links);
     final rels = _parseRels(zip, path!);
-    _applySheetRels(zip, ws, entry.text, rels);
+    _applySheetRels(zip, ws, links, rels, opts.sheetRows);
     wb.sheets[name] = ws;
   }
   _applyPrintNames(wb);
@@ -301,8 +302,54 @@ void _applyPrintNames(WorkBook wb) {
   }
 }
 
+/// `<hyperlink>` of a sheet: ref, relationship id, location, tooltip.
+typedef _Link = (String ref, String? rid, String? location, String? tooltip);
+
+/// The `t` attribute of the current `<c>`, as one of the constant type
+/// names when the raw value is one of them (no allocation), `'n'` when absent.
+String _cellTypeAttr(XmlScanner sc) {
+  final start = sc.attrStart('t');
+  if (start < 0) return 'n';
+  final src = sc.src;
+  switch (sc.attrValueEnd - start) {
+    case 1:
+      switch (src.codeUnitAt(start)) {
+        case 110:
+          return 'n';
+        case 115:
+          return 's';
+        case 98:
+          return 'b';
+        case 100:
+          return 'd';
+        case 101:
+          return 'e';
+      }
+    case 3:
+      if (src.startsWith('str', start)) return 'str';
+    case 9:
+      if (src.startsWith('inlineStr', start)) return 'inlineStr';
+  }
+  return sc.attr('t')!;
+}
+
+/// Moves [sc] to the closing `</sheetData>` (with any prefix), or to the end.
+void _skipToSheetDataEnd(XmlScanner sc) {
+  final s = sc.src;
+  var k = s.indexOf('sheetData>', sc.tagEnd);
+  while (k >= 0) {
+    final lt = s.lastIndexOf('<', k);
+    if (lt >= 0 && lt + 1 < s.length && s.codeUnitAt(lt + 1) == 47) {
+      sc.position = lt;
+      return;
+    }
+    k = s.indexOf('sheetData>', k + 1);
+  }
+  sc.position = s.length;
+}
+
 WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Function(int) fmtOf,
-    ReadOptions opts, bool date1904) {
+    ReadOptions opts, bool date1904, List<_Link> links) {
   final ws = WorkSheet();
   final sc = XmlScanner(xml);
   CellRange? dim;
@@ -313,7 +360,6 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
   final cols = <ColInfo?>[];
   final rows = <RowInfo?>[];
   final sheetRows = opts.sheetRows;
-  var stop = false;
   // number format cache by xf index
   final xfFmtCache = <int, String>{};
   final xfIsDate = <int, bool>{};
@@ -325,8 +371,13 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
   DataValidation? dv;
   var textFrom = -1;
 
-  while (!stop && sc.next()) {
-    final local = sc.localName;
+  while (sc.next()) {
+    // cells and rows are almost every tag: name them without a substring
+    final local = sc.localIs('c')
+        ? 'c'
+        : sc.localIs('row')
+            ? 'row'
+            : sc.localName;
     switch (local) {
       case 'extLst':
         // extensions (x14 conditional formats, sparklines...) are skipped
@@ -508,7 +559,9 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
         }
       case 'dimension':
         final ref = sc.attr('ref');
-        if (ref != null) {
+        // as in SheetJS, a single-cell dimension (the `ref="A1"` that some
+        // libraries always write) is ignored: the range comes from the cells
+        if (ref != null && ref.contains(':')) {
           final d = decodeRange(ref);
           if (d.s.r >= 0 && d.s.c >= 0 && d.e.r >= d.s.r && d.e.c >= d.s.c) dim = d;
         }
@@ -537,7 +590,9 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
         R = r != null ? r - 1 : R + 1;
         C = -1;
         if (sheetRows > 0 && R >= sheetRows) {
-          stop = true;
+          // the rest of the rows is not read, but what follows them is
+          // (merges, hyperlinks, autofilter...), as in SheetJS
+          _skipToSheetDataEnd(sc);
           break;
         }
         final ht = double.tryParse(sc.attr('ht') ?? '');
@@ -551,16 +606,55 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
         }
       case 'c':
         if (sc.isEnd) break;
-        final ref = sc.attr('r');
-        if (ref != null) {
-          final a = decodeCell(ref);
-          if (a.r >= 0) R = a.r;
-          C = a.c;
+        final src = sc.src;
+        final rs = sc.attrStart('r');
+        if (rs >= 0) {
+          // decodeCell over the raw value, without a substring
+          final re = sc.attrValueEnd;
+          var col = 0, row = 0, i = rs;
+          var hasCol = false, hasRow = false, entity = false;
+          for (; i < re; i++) {
+            final ch = src.codeUnitAt(i);
+            if (ch == 36) continue;
+            final u = ch >= 97 && ch <= 122 ? ch - 32 : ch;
+            if (u < 65 || u > 90) break;
+            col = 26 * col + u - 64;
+            hasCol = true;
+          }
+          for (; i < re; i++) {
+            final ch = src.codeUnitAt(i);
+            if (ch == 36) continue;
+            if (ch < 48 || ch > 57) {
+              entity = ch == 38;
+              break;
+            }
+            row = 10 * row + ch - 48;
+            hasRow = true;
+          }
+          if (entity) {
+            final a = decodeCell(sc.attr('r')!);
+            if (a.r >= 0) R = a.r;
+            C = a.c;
+          } else {
+            if (hasRow) R = row - 1;
+            C = hasCol ? col - 1 : -1;
+          }
         } else {
           C++;
         }
-        final t = sc.attr('t') ?? 'n';
-        final s = int.tryParse(sc.attr('s') ?? '') ?? 0;
+        final t = _cellTypeAttr(sc);
+        var s = 0;
+        final ss = sc.attrStart('s');
+        if (ss >= 0) {
+          final se = sc.attrValueEnd;
+          var i = ss;
+          for (; i < se; i++) {
+            final ch = src.codeUnitAt(i);
+            if (ch < 48 || ch > 57) break;
+            s = s * 10 + ch - 48;
+          }
+          if (i < se || se == ss) s = int.tryParse(sc.attr('s')!) ?? 0;
+        }
         String? v, f, ftype, fref, fsi;
         String? inline;
         if (sc.isStart) {
@@ -695,12 +789,21 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
           data.add(null);
         }
         final row = data[R] ??= <Cell?>[];
-        if (row.length <= C) row.length = C + 1;
-        row[C] = cell;
+        if (row.length == C) {
+          row.add(cell);
+        } else {
+          if (row.length < C) row.length = C + 1;
+          row[C] = cell;
+        }
         if (R < sr) sr = R;
         if (R > er) er = R;
         if (C < sc0) sc0 = C;
         if (C > ec) ec = C;
+      case 'hyperlink':
+        if (!sc.opens) break;
+        final ref = sc.attr('ref');
+        if (ref == null) break;
+        links.add((ref, sc.attr('r:id') ?? sc.attrLocal('id'), sc.attr('location'), sc.attr('tooltip')));
       case 'mergeCell':
         final ref = sc.attr('ref');
         if (ref != null) ws.merges.add(decodeRange(ref));
@@ -733,14 +836,20 @@ WorkSheet _parseSheet(String xml, List<String> sst, XlsxStyles styles, String Fu
     }
   }
   if (sheetRows > 0 && ref != null && ref.e.r >= sheetRows) {
+    // as in SheetJS parse_ws_xml: cut at sheetRows, then at what was read
     ws.fullref = ref.copy();
+    final readRow = er < 0 ? 0 : er, readCol = ec < 0 ? 0 : ec;
     ref.e.r = sheetRows - 1;
+    if (ref.e.r > readRow) ref.e.r = readRow;
+    if (ref.e.r < ref.s.r) ref.s.r = ref.e.r;
+    if (ref.e.c > readCol) ref.e.c = readCol;
+    if (ref.e.c < ref.s.c) ref.s.c = ref.e.c;
   }
   ws.ref = ref;
   return ws;
 }
 
-void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel> rels) {
+void _applySheetRels(ZipArchive zip, WorkSheet ws, List<_Link> links, Map<String, _Rel> rels, int sheetRows) {
   for (final rel in rels.values) {
     if (rel.external) continue;
     if (rel.type.endsWith('/drawing')) {
@@ -749,35 +858,27 @@ void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel>
       _readTable(zip, ws, rel.target);
     }
   }
-  // hyperlinks
-  if (xml.contains('hyperlink')) {
-    final sc = XmlScanner(xml);
-    while (sc.next()) {
-      if (!sc.opens || !sc.localIs('hyperlink')) continue;
-      final ref = sc.attr('ref');
-      if (ref == null) continue;
-      final rid = sc.attr('r:id') ?? sc.attrLocal('id');
-      String? target;
-      if (rid != null && rels[rid] != null) {
-        target = rels[rid]!.target;
-        final loc = sc.attr('location');
-        if (loc != null) target = '$target#$loc';
-      } else {
-        final loc = sc.attr('location');
-        if (loc != null) target = '#$loc';
-      }
-      if (target == null) continue;
-      final link = Hyperlink(target, tooltip: sc.attr('tooltip'));
-      final rng = decodeRange(ref);
-      for (var r = rng.s.r; r <= rng.e.r; r++) {
-        for (var c = rng.s.c; c <= rng.e.c; c++) {
-          var cell = ws.cellAt(r, c);
-          if (cell == null) {
-            cell = Cell(CellType.z);
-            ws.setCellAt(r, c, cell);
-          }
-          cell.l = link;
+  // hyperlinks (collected while reading the sheet). As in SheetJS, a stub
+  // cell made only to hold a link does not widen the sheet's range.
+  for (final (ref, rid, location, tooltip) in links) {
+    String? target;
+    if (rid != null && rels[rid] != null) {
+      target = rels[rid]!.target;
+      if (location != null) target = '$target#$location';
+    } else if (location != null) {
+      target = '#$location';
+    }
+    if (target == null) continue;
+    final link = Hyperlink(target, tooltip: tooltip);
+    final rng = decodeRange(ref);
+    for (var r = rng.s.r; r <= rng.e.r; r++) {
+      for (var c = rng.s.c; c <= rng.e.c; c++) {
+        var cell = ws.cellAt(r, c);
+        if (cell == null) {
+          cell = Cell(CellType.z);
+          ws.setCellAt(r, c, cell, expandRef: false);
         }
+        cell.l = link;
       }
     }
   }
@@ -806,6 +907,7 @@ void _applySheetRels(ZipArchive zip, WorkSheet ws, String xml, Map<String, _Rel>
         }
         if (ref == null) continue;
         final a = decodeCell(ref);
+        if (sheetRows > 0 && a.r >= sheetRows) continue; // as in SheetJS
         var cell = ws.cellAt(a.r, a.c);
         if (cell == null) {
           cell = Cell(CellType.z);
