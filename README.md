@@ -1,6 +1,6 @@
 # sheetjs_dart
 
-[![CI](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml/badge.svg)](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml)
+[![pub package](https://img.shields.io/pub/v/sheetjs_dart.svg)](https://pub.dev/packages/sheetjs_dart) [![CI](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml/badge.svg)](https://github.com/insinfo/sheetjs_dart/actions/workflows/ci.yml)
 
 A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (Community Edition) for reading and writing spreadsheets. It also includes an ODS editor that modifies a file in place instead of rebuilding it.
 
@@ -18,6 +18,12 @@ A pure Dart port of [SheetJS](https://git.sheetjs.com/sheetjs/sheetjs) 0.20.3 (C
 | CSV / TXT | yes | yes | separator, number and date detection as in SheetJS; TXT is UTF-16LE |
 | HTML (table) | yes | yes | `data-t`, `data-v`, `data-z`, `colspan` and `rowspan` |
 | XLS, XLSB, Numbers… | no | no | binary formats (CFB/BIFF) throw an error |
+
+## Installation
+
+```sh
+dart pub add sheetjs_dart
+```
 
 ## Usage
 
