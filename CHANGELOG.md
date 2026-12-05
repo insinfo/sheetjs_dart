@@ -1,3 +1,8 @@
+## 0.1.1
+
+- Smaller package: tests, fixtures and development tools are no longer
+  published (they remain in the repository and run in CI). No code changes.
+
 ## 0.1.0
 
 First release: a pure Dart port of SheetJS 0.20.3 (Community Edition).

@@ -1,0 +1,16 @@
+# Publishing uses this file instead of .gitignore: keep its entries.
+.dart_tool/
+build/
+pubspec.lock
+*.exe
+*.js.deps
+*.js.map
+out.xlsx
+out.csv
+out-edited.ods
+
+# Development only: tests, fixtures, benchmarks and fixture generators stay
+# in the repository (and run in CI), not in the published package.
+test/
+tool/
+.github/
